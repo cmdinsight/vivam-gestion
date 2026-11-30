@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import {
   dateInput,
   PLAN_LABELS,
+  FACTURACION_LABELS,
   TIPO_MOVILIDAD_LABELS,
   TIPO_CONTINENCIA_LABELS,
   TIPO_AYUDA_LABELS,
 } from "@/lib/format";
+import { valorRecomendacion } from "@/lib/valoracion";
 
 type Medicamento = { farmaco: string; dosis: string; horario: string; via: string };
 
@@ -141,7 +143,8 @@ export default function ValoracionForm({
             barrerasArquitectonicas: v.barrerasArquitectonicas ?? "",
             banoAdaptado: v.banoAdaptado ?? "",
             conviveConOtros: v.conviveConOtros ?? "",
-            planRecomendado: v.planRecomendado ?? "",
+            // Un plan mensual, o la modalidad sin plan (por hora / por unidad).
+            planRecomendado: valorRecomendacion(v),
             justificacionClinica: v.justificacionClinica ?? "",
             cupoProcederesRecomendado: v.cupoProcederesRecomendado?.toString() ?? "",
             observacionesCuidador: v.observacionesCuidador ?? "",
@@ -528,11 +531,17 @@ export default function ValoracionForm({
             <label className="label">Plan recomendado</label>
             <select className="input" value={form.planRecomendado} onChange={(e) => setCampo("planRecomendado", e.target.value)}>
               <option value="">Sin especificar</option>
-              {Object.entries(PLAN_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
+              <optgroup label="Planes mensuales">
+                {Object.entries(PLAN_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Sin plan mensual">
+                <option value="POR_HORA">Cuidado {FACTURACION_LABELS.POR_HORA.toLowerCase()}</option>
+                <option value="POR_UNIDAD">Servicios {FACTURACION_LABELS.POR_UNIDAD.toLowerCase()}</option>
+              </optgroup>
             </select>
           </div>
           <div>

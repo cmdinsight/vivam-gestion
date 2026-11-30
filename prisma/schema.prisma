@@ -629,6 +629,9 @@ model ValoracionInicial {
 
   // 10. Plan de cuidado sugerido
   planRecomendado           PlanContratado?
+  // Modalidad recomendada. PLAN_MENSUAL va junto con planRecomendado;
+  // POR_HORA y POR_UNIDAD (servicios por sesión/visita) no llevan plan.
+  facturacionRecomendada    TipoFacturacion?
   justificacionClinica      String?         @db.Text
   cupoProcederesRecomendado Int?
   observacionesCuidador     String?         @db.Text
