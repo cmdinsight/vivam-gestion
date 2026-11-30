@@ -2,7 +2,14 @@
  * Carga el primer programa por unidad real: cotización 2026-091 (Mariela Moll).
  *
  * Uso:  node prisma/cargar-cotizacion-2026-091.mjs
+ *       CLIENTE_ID=<id> node prisma/cargar-cotizacion-2026-091.mjs
  * (necesita DATABASE_URL en el entorno, igual que la app)
+ *
+ * Con CLIENTE_ID se usa ese cliente ya existente (el que se ve en la URL
+ * /clientes/<id>) y se lo pasa a facturación "Por unidad" — sin plan ni
+ * precio mensual, para que "Generar cobros del mes" no le cree un cobro
+ * mensual. Sin CLIENTE_ID se busca por nombre "Mariela Moll" y, si no
+ * existe, se crea.
  *
  * Idempotente: si el cliente, los servicios del catálogo o el programa ya
  * existen, los reutiliza; los turnos solo se crean si el programa no tiene
@@ -80,7 +87,33 @@ async function servicio(def) {
 
 async function main() {
   // 1. Cliente
-  let cliente = await prisma.cliente.findFirst({ where: { nombrePaciente: "Mariela Moll" } });
+  const clienteId = process.env.CLIENTE_ID;
+  let cliente = clienteId
+    ? await prisma.cliente.findUnique({ where: { id: clienteId } })
+    : await prisma.cliente.findFirst({ where: { nombrePaciente: "Mariela Moll" } });
+  if (clienteId && !cliente) throw new Error(`No existe un cliente con id ${clienteId}`);
+  if (cliente && cliente.facturacion !== "POR_UNIDAD") {
+    cliente = await prisma.cliente.update({
+      where: { id: cliente.id },
+      data: {
+        facturacion: "POR_UNIDAD",
+        plan: null,
+        modalidad: null,
+        precioMensual: 0,
+        contacto: cliente.contacto || "José María Ibáñez · 094 225 502 · josmiba@gmail.com",
+      },
+    });
+    console.log(`✓ Cliente "${cliente.nombrePaciente}" pasado a facturación "Por unidad"`);
+  }
+  if (cliente) {
+    // No se borra nada: solo se avisa si ya tenía cobros mensuales cargados.
+    const cobrosMensuales = await prisma.cobro.findMany({ where: { clienteId: cliente.id } });
+    if (cobrosMensuales.length > 0) {
+      console.log(
+        `⚠ Tiene ${cobrosMensuales.length} cobro(s) mensual(es) ya generado(s) (${cobrosMensuales.map((c) => `${c.mes} ${c.estado}`).join(", ")}). Revisalos en Cobros: este programa se factura por semana.`
+      );
+    }
+  }
   if (!cliente) {
     cliente = await prisma.cliente.create({
       data: {
@@ -96,7 +129,7 @@ async function main() {
     });
     console.log("✓ Cliente creado: Mariela Moll");
   } else {
-    console.log("· Cliente ya existía: Mariela Moll");
+    console.log(`· Cliente ya existía: ${cliente.nombrePaciente} (${cliente.id})`);
   }
 
   // 2. Servicios del catálogo
