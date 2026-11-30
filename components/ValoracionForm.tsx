@@ -18,6 +18,8 @@ const EMPTY_MEDICAMENTO: Medicamento = { farmaco: "", dosis: "", horario: "", vi
 const EMPTY = {
   fecha: dateInput(new Date()),
   medicoId: "",
+  // Solo panel admin: si es true no se le liquida la valoración al médico.
+  sinCosto: false,
   cedulaIdentidad: "",
   direccion: "",
   medicoTratanteHabitual: "",
@@ -101,6 +103,7 @@ export default function ValoracionForm({
           setForm({
             fecha: dateInput(v.fecha),
             medicoId: v.medicoId ?? "",
+            sinCosto: Number(v.montoLiquidado) === 0,
             cedulaIdentidad: v.cedulaIdentidad ?? "",
             direccion: v.direccion ?? "",
             medicoTratanteHabitual: v.medicoTratanteHabitual ?? "",
@@ -211,6 +214,18 @@ export default function ValoracionForm({
                 </option>
               ))}
             </select>
+          </div>
+        )}
+        {medicos && (
+          <div className="sm:col-span-2">
+            <label className="text-sm flex items-center gap-2">
+              <input type="checkbox" checked={form.sinCosto} onChange={(e) => setCampo("sinCosto", e.target.checked)} />
+              <span className="font-semibold">Valoración sin costo</span>
+            </label>
+            <p className="text-xs text-navy/50 mt-1">
+              Tildado: no se le liquida al médico (queda en $0). Sin tildar: se le paga el precio de valoración inicial
+              de Configuración de facturadores. La valoración siempre es gratis para el cliente.
+            </p>
           </div>
         )}
       </div>
