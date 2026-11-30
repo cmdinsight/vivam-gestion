@@ -385,3 +385,112 @@ export async function mesLiquidado(trabajadorId: string | null, mes: string) {
   });
   return !!liq;
 }
+
+// ─── Proyección de cobro del mes ────────────────────────────────────────────
+
+/**
+ * Lo que se va a cobrar por programas por unidad en un mes, semana por
+ * semana, aunque todavía no se haya generado la factura semanal. Usa la misma
+ * regla de imputación que CobroSemanal (la semana va al mes de su jueves).
+ * - proyectado: turnos vigentes (programados + realizados) con IVA.
+ * - realizado: solo los realizados (lo que, al cierre, se termina facturando).
+ * - cobro: la factura semanal si ya se generó.
+ */
+export async function proyeccionMes(mes: string) {
+  const [y, m] = mes.split("-").map(Number);
+  const desde = sumarDias(new Date(Date.UTC(y, m - 1, 1)), -6);
+  const hasta = sumarDias(new Date(Date.UTC(y, m, 0)), 7);
+
+  const [turnos, cobros] = await Promise.all([
+    prisma.turnoServicio.findMany({
+      where: { fecha: { gte: desde, lt: hasta }, estado: { in: ESTADOS_VIGENTES } },
+      include: { servicio: { select: { nombre: true } }, programa: { include: { cliente: true } } },
+    }),
+    prisma.cobroSemanal.findMany({ where: { mes } }),
+  ]);
+
+  type Fila = {
+    programaId: string;
+    programa: string;
+    paciente: string;
+    modoFacturacion: ModoFacturacionPrograma;
+    semanaInicio: string;
+    unidades: number;
+    realizadas: number;
+    detalle: string;
+    proyectado: number;
+    realizado: number;
+    cobro: { id: string; total: Prisma.Decimal; estado: string } | null;
+  };
+  const filas = new Map<string, Fila & { _turnos: typeof turnos }>();
+  for (const t of turnos) {
+    const lunes = lunesDe(t.fecha);
+    if (mesDeSemana(lunes) !== mes) continue;
+    const key = `${t.programaId}|${isoDia(lunes)}`;
+    const fila =
+      filas.get(key) ??
+      {
+        programaId: t.programaId,
+        programa: t.programa.nombre,
+        paciente: t.programa.cliente.nombrePaciente,
+        modoFacturacion: t.programa.modoFacturacion,
+        semanaInicio: isoDia(lunes),
+        unidades: 0,
+        realizadas: 0,
+        detalle: "",
+        proyectado: 0,
+        realizado: 0,
+        cobro: null,
+        _turnos: [],
+      };
+    fila._turnos.push(t);
+    filas.set(key, fila);
+  }
+  // Semanas con factura pero sin turnos vigentes (ej. todo cancelado).
+  for (const c of cobros) {
+    const key = `${c.programaId}|${isoDia(c.semanaInicio)}`;
+    if (!filas.has(key)) {
+      const p = await prisma.programaServicio.findUnique({ where: { id: c.programaId }, include: { cliente: true } });
+      if (!p) continue;
+      filas.set(key, {
+        programaId: p.id, programa: p.nombre, paciente: p.cliente.nombrePaciente, modoFacturacion: p.modoFacturacion,
+        semanaInicio: isoDia(c.semanaInicio), unidades: 0, realizadas: 0, detalle: "", proyectado: 0, realizado: 0,
+        cobro: null, _turnos: [],
+      });
+    }
+  }
+
+  const conIva = (ts: typeof turnos) =>
+    Math.round(
+      ts
+        .reduce((acc, t) => acc.add(D(t.precioSinIva).mul(t.aplicaIva ? 1 + IVA_SERVICIOS_PCT / 100 : 1)), D(0))
+        .toNumber()
+    );
+  const resultado = Array.from(filas.values())
+    .map(({ _turnos, ...f }) => {
+      const realizados = _turnos.filter((t) => t.estado === "REALIZADO");
+      const cobro = cobros.find((c) => c.programaId === f.programaId && isoDia(c.semanaInicio) === f.semanaInicio);
+      return {
+        ...f,
+        unidades: _turnos.length,
+        realizadas: realizados.length,
+        detalle: detallePorServicio(_turnos).map((d) => `${d.unidades} × ${d.servicio}`).join(" · "),
+        proyectado: conIva(_turnos),
+        realizado: conIva(realizados),
+        cobro: cobro ? { id: cobro.id, total: cobro.total, estado: cobro.estado } : null,
+      };
+    })
+    .sort((a, b) => a.paciente.localeCompare(b.paciente) || a.semanaInicio.localeCompare(b.semanaInicio));
+
+  return {
+    filas: resultado,
+    totales: {
+      proyectado: resultado.reduce((a, f) => a + f.proyectado, 0),
+      realizado: resultado.reduce((a, f) => a + f.realizado, 0),
+      facturado: cobros.reduce((a, c) => a + Number(c.total), 0),
+      cobrado: cobros
+        .filter((c) => c.estado === "COBRADO")
+        .reduce((a, c) => a + Number(c.montoCobrado ?? c.total), 0),
+    },
+  };
+}
