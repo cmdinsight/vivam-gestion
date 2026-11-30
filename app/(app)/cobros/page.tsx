@@ -4,15 +4,38 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { money, currentMonth, monthLabel, shiftMonth, diaCorto, ESTADO_COBRO_LABELS } from "@/lib/format";
 
-// Cobros semanales de programas por unidad (servicios por sesión/visita).
-type CobroSemanal = {
-  id: string;
+// Proyección de cobro de programas por unidad (servicios por sesión/visita),
+// semana a semana. Ver proyeccionMes() en lib/programas.ts.
+type FilaProyeccion = {
+  programaId: string;
+  programa: string;
+  paciente: string;
+  modoFacturacion: string;
   semanaInicio: string;
-  total: string;
-  estado: string;
-  notas: string | null;
-  programa: { id: string; nombre: string; cliente: { nombrePaciente: string } };
+  unidades: number;
+  realizadas: number;
+  detalle: string;
+  proyectado: number;
+  realizado: number;
+  cobro: { id: string; total: string; estado: string } | null;
 };
+type Proyeccion = {
+  filas: FilaProyeccion[];
+  totales: { proyectado: number; realizado: number; facturado: number; cobrado: number };
+};
+
+function estadoFila(f: FilaProyeccion): { label: string; color: string } {
+  if (f.cobro) {
+    if (f.cobro.estado === "COBRADO") return { label: "Cobrado", color: "bg-teal/15 text-teal" };
+    if (f.cobro.estado === "ATRASADO") return { label: "Atrasado", color: "bg-red-100 text-red-600" };
+    return { label: "Facturado · pendiente de cobro", color: "bg-navy/10 text-navy" };
+  }
+  const finSemana = new Date(f.semanaInicio);
+  finSemana.setUTCDate(finSemana.getUTCDate() + 7);
+  if (f.modoFacturacion === "ADELANTADO") return { label: "Por facturar (adelantado)", color: "bg-amber-100 text-amber-800" };
+  if (finSemana <= new Date()) return { label: "Semana cerrada · generar factura", color: "bg-amber-100 text-amber-800" };
+  return { label: "Programado · se factura al cierre", color: "bg-navy/5 text-navy/70" };
+}
 
 type Cobro = {
   id: string;
@@ -48,14 +71,22 @@ export default function CobrosPage() {
       });
   }
 
-  const [semanales, setSemanales] = useState<CobroSemanal[]>([]);
+  const [proyeccion, setProyeccion] = useState<Proyeccion | null>(null);
+
+  function loadProyeccion(targetMes: string) {
+    fetch(`/api/cobros-semanales/proyeccion?mes=${targetMes}`)
+      .then((r) => r.json())
+      .then((d) => setProyeccion(d && Array.isArray(d.filas) ? d : null));
+  }
 
   useEffect(() => load(mes), [mes]);
-  useEffect(() => {
-    fetch(`/api/cobros-semanales?mes=${mes}`)
-      .then((r) => r.json())
-      .then((d) => setSemanales(Array.isArray(d) ? d : []));
-  }, [mes]);
+  useEffect(() => loadProyeccion(mes), [mes]);
+
+  async function generarSemanales() {
+    const res = await fetch("/api/cobros-semanales", { method: "POST" });
+    if (!res.ok) alert("No se pudieron generar los cobros semanales.");
+    loadProyeccion(mes);
+  }
 
   async function generar() {
     setLoading(true);
@@ -139,6 +170,15 @@ export default function CobrosPage() {
         </div>
       </div>
 
+      {proyeccion && proyeccion.totales.proyectado > 0 && (
+        <p className="text-sm text-navy/70">
+          Total a cobrar en {monthLabel(mes)}:{" "}
+          <span className="font-semibold text-navy">{money(totalEsperado + proyeccion.totales.proyectado)}</span>{" "}
+          = planes mensuales {money(totalEsperado)} + programas por unidad {money(proyeccion.totales.proyectado)} (ver
+          abajo).
+        </p>
+      )}
+
       {loading ? (
         <p className="text-navy/60">Cargando…</p>
       ) : (
@@ -202,45 +242,96 @@ export default function CobrosPage() {
         </div>
       )}
 
-      <section className="space-y-2">
-        <h2 className="font-display text-lg">Cobros semanales de programas por unidad</h2>
-        <p className="text-xs text-navy/50">
-          No entran en &quot;Generar cobros del mes&quot; ni en los totales de arriba: se generan y se marcan desde cada
-          programa. Se listan acá las semanas imputadas a {monthLabel(mes)} (las que tienen su jueves en este mes).
-        </p>
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg">A cobrar por programas por unidad (sesiones / visitas)</h2>
+            <p className="text-xs text-navy/50">
+              Se cobran por semana (lunes a domingo), no con &quot;Generar cobros del mes&quot;. Acá ves todo lo programado
+              para {monthLabel(mes)} aunque la factura de la semana todavía no se haya generado.
+            </p>
+          </div>
+          <button className="btn-ghost text-sm" onClick={generarSemanales}>
+            Generar / actualizar cobros semanales
+          </button>
+        </div>
+
+        {proyeccion && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="card p-4">
+              <p className="label">Proyectado del mes</p>
+              <p className="font-display text-xl">{money(proyeccion.totales.proyectado)}</p>
+              <p className="text-xs text-navy/50">si se hacen todos los turnos (c/IVA)</p>
+            </div>
+            <div className="card p-4">
+              <p className="label">Realizado</p>
+              <p className="font-display text-xl">{money(proyeccion.totales.realizado)}</p>
+              <p className="text-xs text-navy/50">turnos marcados como realizados</p>
+            </div>
+            <div className="card p-4">
+              <p className="label">Facturado</p>
+              <p className="font-display text-xl">{money(proyeccion.totales.facturado)}</p>
+              <p className="text-xs text-navy/50">facturas semanales generadas</p>
+            </div>
+            <div className="card p-4">
+              <p className="label">Cobrado</p>
+              <p className="font-display text-xl text-teal">{money(proyeccion.totales.cobrado)}</p>
+            </div>
+          </div>
+        )}
+
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left border-b border-navy/10 text-navy/60">
                 <th className="p-3">Paciente</th>
-                <th className="p-3">Programa</th>
                 <th className="p-3">Semana</th>
                 <th className="p-3">Detalle</th>
-                <th className="p-3 text-right">Total</th>
+                <th className="p-3 text-right">A cobrar</th>
+                <th className="p-3 text-right">Facturado</th>
                 <th className="p-3">Estado</th>
               </tr>
             </thead>
             <tbody>
-              {semanales.map((c) => (
-                <tr key={c.id} className="border-b border-navy/5">
-                  <td className="p-3 font-semibold">{c.programa.cliente.nombrePaciente}</td>
-                  <td className="p-3">
-                    <Link href={`/programas/${c.programa.id}`} className="text-teal hover:underline">
-                      {c.programa.nombre}
-                    </Link>
+              {proyeccion?.filas.map((f) => {
+                const est = estadoFila(f);
+                return (
+                  <tr key={f.programaId + f.semanaInicio} className="border-b border-navy/5 align-top">
+                    <td className="p-3">
+                      <span className="font-semibold">{f.paciente}</span>
+                      <Link href={`/programas/${f.programaId}`} className="block text-xs text-teal hover:underline">
+                        {f.programa}
+                      </Link>
+                    </td>
+                    <td className="p-3 whitespace-nowrap">{diaCorto(f.semanaInicio)}</td>
+                    <td className="p-3 text-xs">
+                      {f.detalle}
+                      <span className="block text-navy/50">
+                        {f.realizadas}/{f.unidades} realizados
+                      </span>
+                    </td>
+                    <td className="p-3 text-right font-semibold">{money(f.proyectado)}</td>
+                    <td className="p-3 text-right">{f.cobro ? money(f.cobro.total) : "—"}</td>
+                    <td className="p-3">
+                      <span className={`badge ${est.color}`}>{est.label}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {proyeccion && proyeccion.filas.length > 0 && (
+                <tr className="font-semibold">
+                  <td className="p-3" colSpan={3}>
+                    Total {monthLabel(mes)}
                   </td>
-                  <td className="p-3 whitespace-nowrap">{diaCorto(c.semanaInicio)}</td>
-                  <td className="p-3 text-xs">{c.notas}</td>
-                  <td className="p-3 text-right">{money(c.total)}</td>
-                  <td className="p-3">
-                    <span className={`badge ${ESTADO_COLOR[c.estado]}`}>{ESTADO_COBRO_LABELS[c.estado]}</span>
-                  </td>
+                  <td className="p-3 text-right">{money(proyeccion.totales.proyectado)}</td>
+                  <td className="p-3 text-right">{money(proyeccion.totales.facturado)}</td>
+                  <td className="p-3"></td>
                 </tr>
-              ))}
-              {semanales.length === 0 && (
+              )}
+              {(!proyeccion || proyeccion.filas.length === 0) && (
                 <tr>
                   <td colSpan={6} className="p-4 text-center text-navy/50">
-                    Sin cobros semanales este mes.
+                    No hay turnos de programas en este mes.
                   </td>
                 </tr>
               )}
