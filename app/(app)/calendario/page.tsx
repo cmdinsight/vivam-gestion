@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { currentMonth, monthLabel, shiftMonth, dateInput, PLAN_LABELS } from "@/lib/format";
 import CalendarGrid from "@/components/CalendarGrid";
 
@@ -19,9 +20,24 @@ type Turno = {
   trabajador: { id: string; nombre: string };
 };
 
+// Turno de un programa por unidad (servicios por sesión/visita).
+type TurnoServicio = {
+  id: string;
+  fecha: string;
+  horaInicio: string;
+  horaFin: string;
+  trabajadorId: string | null;
+  requiereCuidador: boolean;
+  servicio: { nombre: string };
+  trabajador: { nombre: string } | null;
+  profesional: { nombre: string } | null;
+  programa: { id: string; clienteId: string; cliente: { nombrePaciente: string } };
+};
+
 export default function CalendarioPage() {
   const [mes, setMes] = useState(currentMonth());
   const [turnos, setTurnos] = useState<Turno[]>([]);
+  const [turnosServicio, setTurnosServicio] = useState<TurnoServicio[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [trabajadores, setTrabajadores] = useState<Trabajador[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,12 +56,14 @@ export default function CalendarioPage() {
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/turnos?mes=${mes}`)
-      .then((r) => r.json())
-      .then((d) => {
-        setTurnos(Array.isArray(d) ? d : []);
-        setLoading(false);
-      });
+    Promise.all([
+      fetch(`/api/turnos?mes=${mes}`).then((r) => r.json()),
+      fetch(`/api/turnos-servicio?mes=${mes}`).then((r) => r.json()),
+    ]).then(([d, ts]) => {
+      setTurnos(Array.isArray(d) ? d : []);
+      setTurnosServicio(Array.isArray(ts) ? ts : []);
+      setLoading(false);
+    });
   }, [mes]);
 
   const visibles = useMemo(
@@ -58,6 +76,18 @@ export default function CalendarioPage() {
         return true;
       }),
     [turnos, filtroCliente, filtroCuidador, filtroPlan]
+  );
+
+  // Los programas no tienen plan: si se filtra por plan, no se muestran.
+  const visiblesServicio = useMemo(
+    () =>
+      turnosServicio.filter((t) => {
+        if (filtroPlan) return false;
+        if (filtroCliente && t.programa.clienteId !== filtroCliente) return false;
+        if (filtroCuidador && t.trabajadorId !== filtroCuidador) return false;
+        return true;
+      }),
+    [turnosServicio, filtroCliente, filtroCuidador, filtroPlan]
   );
 
   const clientesOrdenados = [...clientes].sort((a, b) => a.nombrePaciente.localeCompare(b.nombrePaciente));
@@ -124,7 +154,14 @@ export default function CalendarioPage() {
       ) : (
         <div className="card p-4">
           <p className="text-xs text-navy/50 mb-2">
-            {visibles.length} turno{visibles.length === 1 ? "" : "s"} en el mes con estos filtros.
+            {visibles.length + visiblesServicio.length} turno
+            {visibles.length + visiblesServicio.length === 1 ? "" : "s"} en el mes con estos filtros.
+            <span className="ml-3 inline-flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-teal/15" /> asignación fija
+            </span>
+            <span className="ml-3 inline-flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-amber-100" /> programa por unidad (clic para abrir)
+            </span>
           </p>
           <CalendarGrid
             mes={mes}
@@ -132,8 +169,24 @@ export default function CalendarioPage() {
               const delDia = visibles
                 .filter((t) => t.fecha.slice(0, 10) === dateInput(fecha))
                 .sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
+              const delDiaServicio = visiblesServicio.filter((t) => t.fecha.slice(0, 10) === dateInput(fecha));
               return (
                 <div className="space-y-0.5 max-h-24 overflow-y-auto">
+                  {delDiaServicio.map((t) => {
+                    const quien = t.trabajador?.nombre ?? (t.requiereCuidador ? "sin asignar" : t.profesional?.nombre ?? "profesional");
+                    return (
+                      <Link
+                        key={t.id}
+                        href={`/programas/${t.programa.id}`}
+                        className={`block truncate rounded px-1 hover:underline ${
+                          t.requiereCuidador && !t.trabajadorId ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
+                        }`}
+                        title={`${t.programa.cliente.nombrePaciente} · ${t.servicio.nombre} · ${quien} · ${t.horaInicio}-${t.horaFin}`}
+                      >
+                        {t.programa.cliente.nombrePaciente.split(" ")[0]}/{quien.split(" ")[0]}
+                      </Link>
+                    );
+                  })}
                   {delDia.map((t) => (
                     <div
                       key={t.id}

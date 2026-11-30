@@ -382,8 +382,21 @@ export default function TrabajadorDetailPage() {
               mes={mes}
               renderDay={(fecha) => {
                 const delDia = resumen.turnos.filter((t) => t.fecha.slice(0, 10) === dateInput(fecha));
+                const delDiaServicio = (resumen.turnosServicio ?? []).filter(
+                  (t) => t.fecha.slice(0, 10) === dateInput(fecha) && (t.estado === "PROGRAMADO" || t.estado === "REALIZADO")
+                );
                 return (
                   <div className="space-y-0.5">
+                    {delDiaServicio.map((t) => (
+                      <Link
+                        key={t.id}
+                        href={`/programas/${t.programa.id}`}
+                        className="block truncate rounded px-1 bg-amber-100 text-amber-800 hover:underline"
+                        title={`${t.programa.cliente.nombrePaciente} · ${t.servicio.nombre} · ${t.horaInicio}-${t.horaFin}`}
+                      >
+                        {t.programa.cliente.nombrePaciente.split(" ")[0]}
+                      </Link>
+                    ))}
                     {delDia.map((t) => (
                       <div
                         key={t.id}
