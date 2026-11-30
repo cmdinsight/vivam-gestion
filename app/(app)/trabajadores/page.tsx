@@ -15,7 +15,14 @@ type Trabajador = {
   cuentaBancaria: string | null;
   estado: string;
   acceso: { usuario: string } | null;
+  liquidaciones?: { mes: string; pagado: boolean; fechaPago: string | null }[];
 };
+
+function mesPasado(): string {
+  const d = new Date();
+  const p = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+  return `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, "0")}`;
+}
 
 const EMPTY = {
   nombre: "",
@@ -253,6 +260,10 @@ export default function TrabajadoresPage() {
                 <th className="p-3">Categoría</th>
                 <th className="p-3">Tarifa</th>
                 <th className="p-3">Estado</th>
+                <th className="p-3">
+                  Sueldo de{" "}
+                  {new Date(`${mesPasado()}-15`).toLocaleDateString("es-UY", { month: "long" })}
+                </th>
                 <th className="p-3">Acceso al portal</th>
                 <th className="p-3"></th>
               </tr>
@@ -273,6 +284,18 @@ export default function TrabajadoresPage() {
                     <span className={`badge ${t.estado === "ACTIVO" ? "bg-teal/15 text-teal" : "bg-navy/10 text-navy"}`}>
                       {t.estado === "ACTIVO" ? "Activo" : "Inactivo"}
                     </span>
+                  </td>
+                  <td className="p-3">
+                    {t.liquidaciones?.[0]?.pagado ? (
+                      <span className="badge bg-teal/15 text-teal">Pagado</span>
+                    ) : (
+                      <Link
+                        href={`/trabajadores/${t.id}?mes=${mesPasado()}#sueldo`}
+                        className="badge bg-amber-100 text-amber-800 hover:underline"
+                      >
+                        {t.liquidaciones?.[0] ? "Procesado · pagar" : "Pendiente"}
+                      </Link>
+                    )}
                   </td>
                   <td className="p-3">
                     {t.acceso ? (
@@ -301,7 +324,7 @@ export default function TrabajadoresPage() {
               ))}
               {trabajadores.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-navy/50">
+                  <td colSpan={7} className="p-6 text-center text-navy/50">
                     No hay cuidadores registrados.
                   </td>
                 </tr>

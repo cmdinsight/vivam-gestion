@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { money, num, currentMonth, monthLabel, shiftMonth } from "@/lib/format";
 
 type Dashboard = {
@@ -44,6 +45,54 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
+type Pendiente = {
+  tipo: string;
+  prioridad: "alta" | "media";
+  titulo: string;
+  detalle?: string;
+  href: string;
+  accion: string;
+};
+
+// Lista de cosas para resolver (turnos sin marcar, semanas para facturar,
+// cobros y sueldos pendientes), con el botón que lleva a donde se resuelven.
+function ParaHacer() {
+  const [items, setItems] = useState<Pendiente[] | null>(null);
+  useEffect(() => {
+    fetch("/api/pendientes")
+      .then((r) => r.json())
+      .then((d) => setItems(Array.isArray(d?.pendientes) ? d.pendientes : []));
+  }, []);
+  if (!items) return null;
+  return (
+    <div className="card p-5">
+      <h2 className="font-display text-lg mb-3">Para hacer</h2>
+      {items.length === 0 ? (
+        <p className="text-sm text-teal">Todo al día: no hay turnos sin marcar, facturas, cobros ni sueldos pendientes.</p>
+      ) : (
+        <ul className="divide-y divide-navy/5">
+          {items.map((it, i) => (
+            <li key={i} className="py-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm">
+                <span
+                  className={`inline-block w-2 h-2 rounded-full mr-2 align-middle ${
+                    it.prioridad === "alta" ? "bg-red-500" : "bg-amber-400"
+                  }`}
+                />
+                <span className="font-semibold">{it.titulo}</span>
+                {it.detalle && <span className="block text-xs text-navy/50 ml-4">{it.detalle}</span>}
+              </div>
+              <Link href={it.href} className="btn-ghost text-xs py-1 whitespace-nowrap">
+                {it.accion} →
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const [mes, setMes] = useState(currentMonth());
   const [data, setData] = useState<Dashboard | null>(null);
@@ -73,6 +122,8 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+
+      <ParaHacer />
 
       {loading || !data ? (
         <p className="text-navy/60">Cargando…</p>

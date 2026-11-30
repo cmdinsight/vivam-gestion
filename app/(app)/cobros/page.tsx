@@ -82,6 +82,25 @@ export default function CobrosPage() {
   useEffect(() => load(mes), [mes]);
   useEffect(() => loadProyeccion(mes), [mes]);
 
+  // Acciones directas en cada fila de programas, sin entrar al programa.
+  async function accionFila(f: FilaProyeccion, accion: "facturar" | "cobrado" | "deshacer") {
+    const hoy = new Date().toISOString().slice(0, 10);
+    const res =
+      accion === "facturar"
+        ? await fetch(`/api/programas/${f.programaId}/cobros`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ hasta: hoy }),
+          })
+        : await fetch(`/api/cobros-semanales/${f.cobro!.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ estado: accion === "cobrado" ? "COBRADO" : "PENDIENTE" }),
+          });
+    if (!res.ok) alert("No se pudo actualizar. Probá de nuevo.");
+    loadProyeccion(mes);
+  }
+
   async function generarSemanales() {
     const res = await fetch("/api/cobros-semanales", { method: "POST" });
     if (!res.ok) alert("No se pudieron generar los cobros semanales.");
@@ -314,6 +333,33 @@ export default function CobrosPage() {
                     <td className="p-3 text-right">{f.cobro ? money(f.cobro.total) : "—"}</td>
                     <td className="p-3">
                       <span className={`badge ${est.color}`}>{est.label}</span>
+                      <div className="mt-1 text-xs space-x-2">
+                        {f.cobro && f.cobro.estado !== "COBRADO" && (
+                          <button className="text-teal font-semibold hover:underline" onClick={() => accionFila(f, "cobrado")}>
+                            Marcar cobrado
+                          </button>
+                        )}
+                        {f.cobro?.estado === "COBRADO" && (
+                          <button className="text-navy/60 hover:underline" onClick={() => accionFila(f, "deshacer")}>
+                            Deshacer
+                          </button>
+                        )}
+                        {!f.cobro && est.label.startsWith("Semana cerrada") && f.realizadas > 0 && (
+                          <button className="text-teal font-semibold hover:underline" onClick={() => accionFila(f, "facturar")}>
+                            Generar factura
+                          </button>
+                        )}
+                        {!f.cobro && est.label.startsWith("Semana cerrada") && f.realizadas === 0 && (
+                          <Link href={`/programas/${f.programaId}#turnos`} className="text-amber-800 hover:underline">
+                            Marcar turnos realizados
+                          </Link>
+                        )}
+                        {!f.cobro && f.modoFacturacion === "ADELANTADO" && (
+                          <button className="text-teal font-semibold hover:underline" onClick={() => accionFila(f, "facturar")}>
+                            Generar factura
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

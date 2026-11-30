@@ -198,6 +198,10 @@ model LiquidacionMensual {
   aguinaldoProvision Decimal    @db.Decimal(12, 2)
   licenciaProvision  Decimal    @db.Decimal(12, 2)
   procesadoEn        DateTime   @default(now())
+  // Pago del sueldo del mes al cuidador (registro manual desde su ficha).
+  pagado             Boolean    @default(false)
+  fechaPago          DateTime?
+  montoPagado        Decimal?   @db.Decimal(12, 2)
 
   @@unique([trabajadorId, mes])
 }

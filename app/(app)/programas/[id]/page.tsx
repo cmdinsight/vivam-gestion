@@ -189,6 +189,16 @@ export default function ProgramaDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Los enlaces del Panel llegan con #turnos o #facturacion: el contenido se
+  // carga después, así que se hace el scroll cuando ya hay datos.
+  const [scrollHecho, setScrollHecho] = useState(false);
+  useEffect(() => {
+    if (!data || scrollHecho) return;
+    const destino = window.location.hash.slice(1);
+    if (destino) document.getElementById(destino)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setScrollHecho(true);
+  }, [data, scrollHecho]);
+
   async function api(url: string, method: string, body?: unknown) {
     const res = await fetch(url, {
       method,
@@ -310,6 +320,15 @@ export default function ProgramaDetailPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <a href="#turnos" className="btn-ghost text-sm py-1">
+          Turnos y cuidador ↓
+        </a>
+        <a href="#facturacion" className="btn-ghost text-sm py-1">
+          Facturación semanal y cobros ↓
+        </a>
+      </div>
+
       {/* Ficha */}
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
         <div>
@@ -420,7 +439,7 @@ export default function ProgramaDetailPage() {
       </div>
 
       {/* Turnos */}
-      <section className="space-y-3">
+      <section id="turnos" className="space-y-3 scroll-mt-28">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg">Turnos</h2>
           <button className="btn-ghost text-sm" onClick={() => setShowForm(!showForm)}>
@@ -693,7 +712,7 @@ export default function ProgramaDetailPage() {
       </section>
 
       {/* Facturación semanal */}
-      <section className="space-y-3">
+      <section id="facturacion" className="space-y-3 scroll-mt-28">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-lg">Facturación semanal</h2>
