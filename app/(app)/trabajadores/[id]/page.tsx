@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { money, num, currentMonth, monthLabel, shiftMonth, dateInput, diaCorto, ESTADO_TURNO_SERVICIO_LABELS } from "@/lib/format";
 import Link from "next/link";
@@ -48,6 +48,12 @@ type Resumen = {
     costoTotalMes: string;
   };
   procesado: boolean;
+  liquidacion?: {
+    sueldoNominal: string;
+    pagado: boolean;
+    fechaPago: string | null;
+    montoPagado: string | null;
+  } | null;
   turnos: TurnoT[];
   // Turnos de programas por unidad (servicios por sesión/visita). Los
   // REALIZADOS suman sus horas a la liquidación de cuidadores por hora.
@@ -80,6 +86,8 @@ export default function TrabajadorDetailPage() {
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
+  const [pagoMonto, setPagoMonto] = useState("");
+  const [pagoFecha, setPagoFecha] = useState(dateInput(new Date()));
 
   const [showManual, setShowManual] = useState(false);
   const [manualForm, setManualForm] = useState({
@@ -98,11 +106,54 @@ export default function TrabajadorDetailPage() {
       .then(setTrabajador);
   }
 
+  // El Panel enlaza con ?mes=AAAA-MM#sueldo para ir directo a pagar.
+  useEffect(() => {
+    const m = new URLSearchParams(window.location.search).get("mes");
+    if (m && /^\d{4}-\d{2}$/.test(m)) setMes(m);
+  }, []);
+  useEffect(() => {
+    if (resumen && window.location.hash === "#sueldo") {
+      document.getElementById("sueldo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [resumen]);
+
+  async function marcarSueldoPagado() {
+    setMsg("");
+    if (!resumen?.procesado && !confirm(`Para marcar el sueldo pagado se cierra (procesa) ${monthLabel(mes)}: después no se pueden cambiar sus turnos. ¿Seguir?`)) return;
+    const res = await fetch("/api/liquidacion/sueldo-pagado", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trabajadorId: id, mes, monto: pagoMonto || null, fechaPago: pagoFecha }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setMsg(d.error || "No se pudo registrar el pago.");
+      return;
+    }
+    setPagoMonto("");
+    loadResumen();
+  }
+
+  async function deshacerSueldoPagado() {
+    if (!confirm("¿Desmarcar el pago del sueldo de este mes?")) return;
+    await fetch("/api/liquidacion/sueldo-pagado", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trabajadorId: id, mes, deshacer: true }),
+    });
+    loadResumen();
+  }
+
+  // Solo se aplica la respuesta del último pedido: al llegar con ?mes= desde
+  // el Panel se piden dos meses casi a la vez y el primero podía pisar al otro.
+  const ultimoPedido = useRef(0);
   function loadResumen() {
+    const pedido = ++ultimoPedido.current;
     setLoading(true);
     fetch(`/api/trabajadores/${id}/resumen?mes=${mes}`)
       .then((r) => r.json())
       .then((d) => {
+        if (pedido !== ultimoPedido.current) return;
         setResumen(d);
         setLoading(false);
       });
@@ -314,6 +365,79 @@ export default function TrabajadorDetailPage() {
         <p className="text-navy/60">Cargando…</p>
       ) : (
         <>
+          <div id="sueldo" className="card p-5 space-y-3 border-l-4 border-teal scroll-mt-24">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg capitalize">Sueldo de {monthLabel(mes)}</h2>
+              {resumen.liquidacion?.pagado ? (
+                <span className="badge bg-teal/15 text-teal">
+                  Pagado {resumen.liquidacion.fechaPago ? new Date(resumen.liquidacion.fechaPago).toLocaleDateString("es-UY") : ""}
+                </span>
+              ) : resumen.procesado ? (
+                <span className="badge bg-amber-100 text-amber-800">Procesado · falta pagar</span>
+              ) : (
+                <span className="badge bg-navy/10 text-navy">Mes abierto</span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              <div>
+                <p className="label">Horas del mes</p>
+                <p className="font-semibold">{num(resumen.calculo.horasTotales)} h</p>
+              </div>
+              <div>
+                <p className="label">Sueldo nominal</p>
+                <p className="font-semibold">{money(resumen.liquidacion?.sueldoNominal ?? resumen.calculo.sueldoNominal)}</p>
+              </div>
+              <div>
+                <p className="label">Costo total para Vivam</p>
+                <p className="font-semibold">{money(resumen.calculo.costoTotalMes)}</p>
+              </div>
+            </div>
+
+            {resumen.liquidacion?.pagado ? (
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span>
+                  Pagado <span className="font-semibold">{money(resumen.liquidacion.montoPagado)}</span>
+                  {resumen.liquidacion.fechaPago && <> el {new Date(resumen.liquidacion.fechaPago).toLocaleDateString("es-UY")}</>}.
+                </span>
+                <button className="text-navy/60 hover:underline text-xs" onClick={deshacerSueldoPagado}>
+                  Desmarcar
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-end gap-2">
+                {!resumen.procesado && (
+                  <button className="btn-ghost text-sm" onClick={procesarMes}>
+                    1. Procesar {monthLabel(mes)}
+                  </button>
+                )}
+                <div>
+                  <label className="label">Monto pagado</label>
+                  <input
+                    className="input max-w-[10rem]"
+                    type="number"
+                    step="0.01"
+                    placeholder={Number(resumen.liquidacion?.sueldoNominal ?? resumen.calculo.sueldoNominal).toFixed(0)}
+                    value={pagoMonto}
+                    onChange={(e) => setPagoMonto(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="label">Fecha de pago</label>
+                  <input className="input" type="date" value={pagoFecha} onChange={(e) => setPagoFecha(e.target.value)} />
+                </div>
+                <button className="btn-accent text-sm" onClick={marcarSueldoPagado}>
+                  {resumen.procesado ? "Marcar sueldo pagado" : "2. Marcar sueldo pagado"}
+                </button>
+              </div>
+            )}
+            <p className="text-xs text-navy/50">
+              Procesar cierra el cálculo del mes (después no se pueden cambiar sus turnos) y acredita la provisión de
+              aguinaldo ({money(resumen.calculo.aguinaldoProvision)}) y licencia + salario vacacional (
+              {money(resumen.calculo.licenciaProvision)}). Si marcás el pago sin procesar, se procesa solo. En
+              &quot;Monto pagado&quot; poné lo que efectivamente le transferiste; vacío = sueldo nominal.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="card p-4">
               <p className="label">Horas del mes</p>
@@ -333,23 +457,6 @@ export default function TrabajadorDetailPage() {
             </div>
           </div>
 
-          <div className="card p-5">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="font-display text-lg">Cierre del mes</h2>
-              {resumen.procesado ? (
-                <span className="badge bg-teal/15 text-teal">Mes procesado</span>
-              ) : (
-                <button className="btn-accent text-sm" onClick={procesarMes}>
-                  Procesar {monthLabel(mes)}
-                </button>
-              )}
-            </div>
-            <p className="text-sm text-navy/60">
-              Al procesar el mes se acredita la provisión de aguinaldo ({money(resumen.calculo.aguinaldoProvision)}) y
-              licencia + salario vacacional ({money(resumen.calculo.licenciaProvision)}) al saldo acumulado del
-              cuidador. Es una acción única por mes.
-            </p>
-          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="card p-5">
