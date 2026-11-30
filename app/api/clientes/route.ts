@@ -11,7 +11,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const porHora = body.facturacion === "POR_HORA";
+  // POR_UNIDAD (servicios por sesión/visita) no tiene plan ni precio mensual,
+  // igual que POR_HORA: se factura por semana desde su ProgramaServicio.
+  const porUnidad = body.facturacion === "POR_UNIDAD";
+  const porHora = body.facturacion === "POR_HORA" || porUnidad;
   const precio = porHora ? 0 : (await calcularPrecioCliente(body.plan, body.modalidad)).precio;
   const cliente = await prisma.cliente.create({
     data: {
@@ -19,7 +22,7 @@ export async function POST(req: NextRequest) {
       familiaResponsable: body.familiaResponsable,
       contacto: body.contacto || null,
       zona: body.zona || null,
-      facturacion: porHora ? "POR_HORA" : "PLAN_MENSUAL",
+      facturacion: porUnidad ? "POR_UNIDAD" : porHora ? "POR_HORA" : "PLAN_MENSUAL",
       plan: porHora ? null : body.plan,
       fechaInicio: new Date(body.fechaInicio),
       modalidad: porHora ? null : body.modalidad,

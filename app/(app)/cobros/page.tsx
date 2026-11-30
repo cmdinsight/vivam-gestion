@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { money, currentMonth, monthLabel, shiftMonth, ESTADO_COBRO_LABELS } from "@/lib/format";
+import Link from "next/link";
+import { money, currentMonth, monthLabel, shiftMonth, diaCorto, ESTADO_COBRO_LABELS } from "@/lib/format";
+
+// Cobros semanales de programas por unidad (servicios por sesión/visita).
+type CobroSemanal = {
+  id: string;
+  semanaInicio: string;
+  total: string;
+  estado: string;
+  notas: string | null;
+  programa: { id: string; nombre: string; cliente: { nombrePaciente: string } };
+};
 
 type Cobro = {
   id: string;
@@ -37,7 +48,14 @@ export default function CobrosPage() {
       });
   }
 
+  const [semanales, setSemanales] = useState<CobroSemanal[]>([]);
+
   useEffect(() => load(mes), [mes]);
+  useEffect(() => {
+    fetch(`/api/cobros-semanales?mes=${mes}`)
+      .then((r) => r.json())
+      .then((d) => setSemanales(Array.isArray(d) ? d : []));
+  }, [mes]);
 
   async function generar() {
     setLoading(true);
@@ -183,6 +201,53 @@ export default function CobrosPage() {
           </table>
         </div>
       )}
+
+      <section className="space-y-2">
+        <h2 className="font-display text-lg">Cobros semanales de programas por unidad</h2>
+        <p className="text-xs text-navy/50">
+          No entran en &quot;Generar cobros del mes&quot; ni en los totales de arriba: se generan y se marcan desde cada
+          programa. Se listan acá las semanas imputadas a {monthLabel(mes)} (las que tienen su jueves en este mes).
+        </p>
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left border-b border-navy/10 text-navy/60">
+                <th className="p-3">Paciente</th>
+                <th className="p-3">Programa</th>
+                <th className="p-3">Semana</th>
+                <th className="p-3">Detalle</th>
+                <th className="p-3 text-right">Total</th>
+                <th className="p-3">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {semanales.map((c) => (
+                <tr key={c.id} className="border-b border-navy/5">
+                  <td className="p-3 font-semibold">{c.programa.cliente.nombrePaciente}</td>
+                  <td className="p-3">
+                    <Link href={`/programas/${c.programa.id}`} className="text-teal hover:underline">
+                      {c.programa.nombre}
+                    </Link>
+                  </td>
+                  <td className="p-3 whitespace-nowrap">{diaCorto(c.semanaInicio)}</td>
+                  <td className="p-3 text-xs">{c.notas}</td>
+                  <td className="p-3 text-right">{money(c.total)}</td>
+                  <td className="p-3">
+                    <span className={`badge ${ESTADO_COLOR[c.estado]}`}>{ESTADO_COBRO_LABELS[c.estado]}</span>
+                  </td>
+                </tr>
+              ))}
+              {semanales.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-4 text-center text-navy/50">
+                    Sin cobros semanales este mes.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

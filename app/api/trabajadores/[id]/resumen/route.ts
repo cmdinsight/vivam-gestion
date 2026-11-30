@@ -12,7 +12,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
   await asegurarTurnosDelMes(mes);
 
-  const [calc, liquidacion, turnos, saldoAguinaldo, saldoLicencia, movimientos] = await Promise.all([
+  const [calc, liquidacion, turnos, saldoAguinaldo, saldoLicencia, movimientos, turnosServicio] = await Promise.all([
     calcularMes(trabajadorId, mes),
     prisma.liquidacionMensual.findUnique({ where: { trabajadorId_mes: { trabajadorId, mes } } }),
     prisma.turno.findMany({
@@ -23,6 +23,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     saldoProvision(trabajadorId, "AGUINALDO"),
     saldoProvision(trabajadorId, "LICENCIA"),
     prisma.movimientoProvision.findMany({ where: { trabajadorId }, orderBy: { fecha: "desc" }, take: 24 }),
+    prisma.turnoServicio.findMany({
+      where: { trabajadorId, mes },
+      include: { servicio: true, programa: { include: { cliente: true } } },
+      orderBy: [{ fecha: "asc" }, { horaInicio: "asc" }],
+    }),
   ]);
 
   return NextResponse.json({
@@ -41,5 +46,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     saldoAguinaldo,
     saldoLicencia,
     movimientos,
+    turnosServicio,
   });
 }

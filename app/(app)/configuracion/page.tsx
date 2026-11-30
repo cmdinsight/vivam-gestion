@@ -39,9 +39,16 @@ type ExtraServicio = {
   unidad: string;
   aplicaIva: boolean;
   activo: boolean;
+  categoria?: string;
+  horasReferencia?: string | null;
 };
 
 const EXTRA_IVA_PCT = 10;
+
+// Igual que MARGEN_MINIMO_PCT en lib/programas.ts.
+const MARGEN_MINIMO_PCT = 25;
+
+const SERVICIO_NUEVO_VACIO = { nombre: "", precioSinIva: "0", horasReferencia: "1" };
 
 const EXTRA_NUEVO_VACIO = { nombre: "", precioSinIva: "0", unidad: "POR_VISITA", aplicaIva: true };
 
@@ -55,6 +62,8 @@ export default function ConfiguracionPage() {
   const [msgExtras, setMsgExtras] = useState("");
   const [nuevoExtra, setNuevoExtra] = useState(EXTRA_NUEVO_VACIO);
   const [mostrarNuevoExtra, setMostrarNuevoExtra] = useState(false);
+  const [msgServicios, setMsgServicios] = useState("");
+  const [nuevoServicio, setNuevoServicio] = useState(SERVICIO_NUEVO_VACIO);
 
   function loadExtras() {
     fetch("/api/extras")
@@ -157,6 +166,49 @@ export default function ConfiguracionPage() {
     });
     setNuevoExtra(EXTRA_NUEVO_VACIO);
     setMostrarNuevoExtra(false);
+    loadExtras();
+  }
+
+  // Servicios por unidad (categoría SERVICIO_UNIDAD del mismo catálogo).
+  async function onSubmitServicios(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/extras", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        extras: extras
+          .filter((x) => x.categoria === "SERVICIO_UNIDAD")
+          .map((x) => ({
+            id: x.id,
+            nombre: x.nombre,
+            precioSinIva: parseFloat(x.precioSinIva),
+            unidad: x.unidad,
+            aplicaIva: x.aplicaIva,
+            activo: x.activo,
+            horasReferencia: x.horasReferencia ? parseFloat(x.horasReferencia) : null,
+          })),
+      }),
+    });
+    setMsgServicios(
+      res.ok ? "Servicios guardados. Los turnos ya cargados conservan el precio con que se crearon." : "Error al guardar."
+    );
+  }
+
+  async function crearServicio(e: React.FormEvent) {
+    e.preventDefault();
+    await fetch("/api/extras", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        nombre: nuevoServicio.nombre,
+        precioSinIva: parseFloat(nuevoServicio.precioSinIva),
+        unidad: "POR_VISITA",
+        aplicaIva: true,
+        categoria: "SERVICIO_UNIDAD",
+        horasReferencia: parseFloat(nuevoServicio.horasReferencia) || null,
+      }),
+    });
+    setNuevoServicio(SERVICIO_NUEVO_VACIO);
     loadExtras();
   }
 
@@ -515,7 +567,7 @@ export default function ConfiguracionPage() {
                 </tr>
               </thead>
               <tbody>
-                {extras.map((x) => {
+                {extras.filter((x) => x.categoria !== "SERVICIO_UNIDAD").map((x) => {
                   const precio = parseFloat(x.precioSinIva) || 0;
                   const iva = x.aplicaIva ? precio * (EXTRA_IVA_PCT / 100) : 0;
                   return (
@@ -583,6 +635,121 @@ export default function ConfiguracionPage() {
               Guardar extras
             </button>
           )}
+        </form>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-lg">Servicios por unidad (sesión / visita)</h2>
+        <p className="text-xs text-navy/40">
+          Tarifas de los programas por unidad (menú Programas). Precio sin IVA; IVA {EXTRA_IVA_PCT}% calculado. El
+          margen es estimado con las horas de referencia × costo hora diurna del cuidador
+          ({"$"}{parseFloat(cfg.tarifaHoraDiurna).toFixed(0)}); el de cada turno real sale de sus horas reales. ⚠️ =
+          margen por debajo del {MARGEN_MINIMO_PCT}% (avisa, no bloquea). Cambiar un precio acá no reprecia los turnos
+          ya cargados.
+        </p>
+        <form onSubmit={onSubmitServicios}>
+          <div className="card overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left border-b border-navy/10 text-navy/60">
+                  <th className="p-2">Servicio</th>
+                  <th className="p-2">Precio sin IVA</th>
+                  <th className="p-2">+ IVA {EXTRA_IVA_PCT}%</th>
+                  <th className="p-2">Total cliente</th>
+                  <th className="p-2">Horas ref.</th>
+                  <th className="p-2">Costo cuidador</th>
+                  <th className="p-2">Margen</th>
+                  <th className="p-2">Activo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {extras
+                  .filter((x) => x.categoria === "SERVICIO_UNIDAD")
+                  .map((x) => {
+                    const precio = parseFloat(x.precioSinIva) || 0;
+                    const iva = x.aplicaIva ? precio * (EXTRA_IVA_PCT / 100) : 0;
+                    const horas = parseFloat(x.horasReferencia ?? "") || 0;
+                    const costo = horas * (parseFloat(cfg.tarifaHoraDiurna) || 0);
+                    const margenPct = precio > 0 ? ((precio - costo) / precio) * 100 : 0;
+                    const alerta = horas > 0 && margenPct < MARGEN_MINIMO_PCT;
+                    return (
+                      <tr key={x.id} className="border-b border-navy/5">
+                        <td className="p-2">
+                          <input className="input min-w-[16rem]" value={x.nombre} onChange={(e) => updateExtra(x.id, "nombre", e.target.value)} />
+                        </td>
+                        <td className="p-2">
+                          <input
+                            className="input max-w-[8rem]"
+                            type="number"
+                            step="0.01"
+                            value={x.precioSinIva}
+                            onChange={(e) => updateExtra(x.id, "precioSinIva", e.target.value)}
+                          />
+                        </td>
+                        <td className="p-2">${iva.toFixed(0)}</td>
+                        <td className="p-2 font-semibold text-teal">${(precio + iva).toFixed(0)}</td>
+                        <td className="p-2">
+                          <input
+                            className="input max-w-[5rem]"
+                            type="number"
+                            step="0.25"
+                            value={x.horasReferencia ?? ""}
+                            onChange={(e) => updateExtra(x.id, "horasReferencia", e.target.value)}
+                          />
+                        </td>
+                        <td className="p-2">${costo.toFixed(0)}</td>
+                        <td className={`p-2 whitespace-nowrap ${alerta ? "text-amber-700 font-semibold" : "text-teal"}`}>
+                          {horas > 0 ? `${margenPct.toFixed(1)}%` : "—"} {alerta && "⚠️"}
+                        </td>
+                        <td className="p-2 text-center">
+                          <input type="checkbox" checked={x.activo} onChange={(e) => updateExtra(x.id, "activo", e.target.checked)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+          {msgServicios && <p className="text-sm text-teal mt-3">{msgServicios}</p>}
+          <button className="btn-primary mt-3" type="submit">
+            Guardar servicios
+          </button>
+        </form>
+        <form onSubmit={crearServicio} className="card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div className="sm:col-span-2">
+            <label className="label">Nuevo servicio</label>
+            <input
+              className="input"
+              required
+              value={nuevoServicio.nombre}
+              onChange={(e) => setNuevoServicio({ ...nuevoServicio, nombre: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label">Precio sin IVA ($)</label>
+            <input
+              className="input"
+              type="number"
+              step="0.01"
+              value={nuevoServicio.precioSinIva}
+              onChange={(e) => setNuevoServicio({ ...nuevoServicio, precioSinIva: e.target.value })}
+            />
+          </div>
+          <div className="flex gap-2 items-end">
+            <div>
+              <label className="label">Horas ref.</label>
+              <input
+                className="input"
+                type="number"
+                step="0.25"
+                value={nuevoServicio.horasReferencia}
+                onChange={(e) => setNuevoServicio({ ...nuevoServicio, horasReferencia: e.target.value })}
+              />
+            </div>
+            <button className="btn-ghost text-sm whitespace-nowrap" type="submit">
+              + Agregar
+            </button>
+          </div>
         </form>
       </section>
     </div>

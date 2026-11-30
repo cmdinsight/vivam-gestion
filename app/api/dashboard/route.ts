@@ -44,14 +44,25 @@ export async function GET(req: NextRequest) {
   const fondoReserva = fondoReservaAgg._sum.monto ?? D(0);
 
   const cobrosMes = await prisma.cobro.findMany({ where: { mes } });
-  const totalEsperado = cobrosMes.reduce((acc, c) => acc.add(c.montoEsperado), D(0));
-  const totalCobrado = cobrosMes.reduce(
-    (acc, c) => (c.estado === "COBRADO" ? acc.add(c.montoCobrado ?? c.montoEsperado) : acc),
+  // Cobros semanales de servicios por unidad (lib/programas.ts) cuyo lunes
+  // cae en el mes. Se suman porque calcularMes() ya incluye el costo de esas
+  // horas: sin el ingreso, el margen del panel quedaría subestimado.
+  const cobrosSemanalesMes = await prisma.cobroSemanal.findMany({
+    where: { mes },
+    include: { programa: { select: { clienteId: true } } },
+  });
+  const cobrosUnificados = [
+    ...cobrosMes.map((c) => ({ esperado: D(c.montoEsperado), cobrado: c.montoCobrado, estado: c.estado })),
+    ...cobrosSemanalesMes.map((c) => ({ esperado: D(c.total), cobrado: c.montoCobrado, estado: c.estado })),
+  ];
+  const totalEsperado = cobrosUnificados.reduce((acc, c) => acc.add(c.esperado), D(0));
+  const totalCobrado = cobrosUnificados.reduce(
+    (acc, c) => (c.estado === "COBRADO" ? acc.add(c.cobrado ?? c.esperado) : acc),
     D(0)
   );
-  const totalAtrasado = cobrosMes
+  const totalAtrasado = cobrosUnificados
     .filter((c) => c.estado !== "COBRADO")
-    .reduce((acc, c) => acc.add(c.montoEsperado), D(0));
+    .reduce((acc, c) => acc.add(c.esperado), D(0));
   const pctAtraso = totalEsperado.gt(0) ? totalAtrasado.div(totalEsperado).mul(100) : D(0);
 
   // Rentabilidad de la empresa: además del costo de cuidadores (con provisión),
@@ -67,7 +78,9 @@ export async function GET(req: NextRequest) {
   // Clientes con cobro generado ESE mes, no el conteo de activos de hoy: si no,
   // al navegar a un mes pasado con otra cantidad de clientes, los promedios de
   // ingreso/costo por cliente quedarían divididos por el número de hoy.
-  const clientesActivos = cobrosMes.length;
+  const clientesConCobro = new Set(cobrosMes.map((c) => c.clienteId));
+  for (const c of cobrosSemanalesMes) clientesConCobro.add(c.programa.clienteId);
+  const clientesActivos = clientesConCobro.size;
   const ingresoPromedioCliente = clientesActivos > 0 ? totalEsperado.div(clientesActivos) : D(0);
   const costoPromedioCliente = clientesActivos > 0 ? costoTotalEmpresa.div(clientesActivos) : D(0);
   const pctCostoCuidadores = totalEsperado.gt(0) ? costoCuidadores.div(totalEsperado).mul(100) : D(0);

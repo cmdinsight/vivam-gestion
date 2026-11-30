@@ -135,7 +135,9 @@ export default function ClientesPage() {
     `${c.nombrePaciente} ${c.familiaResponsable} ${c.zona ?? ""}`.toLowerCase().includes(filtro.toLowerCase())
   );
 
-  const esPorHora = form.facturacion === "POR_HORA";
+  const esPorUnidad = form.facturacion === "POR_UNIDAD";
+  // Por unidad tampoco lleva plan/modalidad: comparte la rama "sin plan".
+  const esPorHora = form.facturacion === "POR_HORA" || esPorUnidad;
   const planCfg = planes.find((p) => p.plan === form.plan);
   const modCfg = modalidades.find((m) => m.modalidad === form.modalidad);
   const precioCalculado =
@@ -204,7 +206,7 @@ export default function ClientesPage() {
           <div className="sm:col-span-2">
             <label className="label">Modo de facturación</label>
             <div className="flex gap-2">
-              {(["PLAN_MENSUAL", "POR_HORA"] as const).map((f) => (
+              {(["PLAN_MENSUAL", "POR_HORA", "POR_UNIDAD"] as const).map((f) => (
                 <button
                   type="button"
                   key={f}
@@ -219,7 +221,15 @@ export default function ClientesPage() {
             </div>
           </div>
 
-          {esPorHora ? (
+          {esPorUnidad ? (
+            <div className="sm:col-span-2 rounded-lg border border-navy/10 bg-navy/[0.03] p-3 text-sm space-y-1">
+              <p className="font-semibold text-navy">Servicios por unidad (por sesión o por visita)</p>
+              <p className="text-navy/50 text-xs">
+                No lleva plan ni cobro mensual. Después de guardar el cliente, creale un programa en Programas: ahí se
+                cargan los turnos con el servicio del catálogo y se factura por semana.
+              </p>
+            </div>
+          ) : esPorHora ? (
             <div className="sm:col-span-2 rounded-lg border border-navy/10 bg-navy/[0.03] p-3 text-sm space-y-1">
               <p className="font-semibold text-navy">
                 Tarifa por hora sin plan (uso típico: cobertura puntual, post-operatorios cortos)
@@ -384,8 +394,14 @@ export default function ClientesPage() {
                   </td>
                   <td className="p-3">{c.familiaResponsable}</td>
                   <td className="p-3">{c.zona}</td>
-                  <td className="p-3">{c.plan ? PLAN_LABELS[c.plan] : "Por hora (sin plan)"}</td>
-                  <td className="p-3">{c.facturacion === "POR_HORA" ? "Según turnos" : money(c.precioMensual)}</td>
+                  <td className="p-3">{c.plan ? PLAN_LABELS[c.plan] : FACTURACION_LABELS[c.facturacion]}</td>
+                  <td className="p-3">
+                    {c.facturacion === "POR_UNIDAD"
+                      ? "Según programa"
+                      : c.facturacion === "POR_HORA"
+                        ? "Según turnos"
+                        : money(c.precioMensual)}
+                  </td>
                   <td className="p-3">
                     <span className={`badge ${ESTADO_COLOR[c.estado]}`}>{ESTADO_CLIENTE_LABELS[c.estado]}</span>
                   </td>

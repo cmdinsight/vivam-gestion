@@ -40,7 +40,9 @@ export async function POST(req: NextRequest) {
   const targetMes = mes || currentMonth();
   const [y, m] = targetMes.split("-").map(Number);
 
-  const clientes = await prisma.cliente.findMany({ where: { estado: "ACTIVO" } });
+  // Los clientes POR_UNIDAD (servicios por sesión/visita) no llevan cobro
+  // mensual: se facturan por semana con CobroSemanal (lib/programas.ts).
+  const clientes = await prisma.cliente.findMany({ where: { estado: "ACTIVO", facturacion: { not: "POR_UNIDAD" } } });
   const existentes = await prisma.cobro.findMany({ where: { mes: targetMes } });
   const existentesMap = new Map(existentes.map((c) => [c.clienteId, c]));
 

@@ -7,6 +7,7 @@ import SalirButton from "./SalirButton";
 const LINKS = [
   { href: "/dashboard", label: "Panel" },
   { href: "/clientes", label: "Clientes" },
+  { href: "/programas", label: "Programas" },
   { href: "/calendario", label: "Calendario" },
   { href: "/cobros", label: "Cobros" },
   { href: "/trabajadores", label: "Cuidadores" },

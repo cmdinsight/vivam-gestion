@@ -60,7 +60,32 @@ export const UNIDAD_LABELS: Record<string, string> = {
 export const FACTURACION_LABELS: Record<string, string> = {
   PLAN_MENSUAL: "Plan mensual",
   POR_HORA: "Por hora (sin plan)",
+  POR_UNIDAD: "Por unidad (sesión/visita)",
 };
+
+export const MODO_FACTURACION_PROGRAMA_LABELS: Record<string, string> = {
+  ADELANTADO: "Semanal por adelantado",
+  AL_CIERRE: "Semanal al cierre (solo realizados)",
+};
+
+export const ESTADO_TURNO_SERVICIO_LABELS: Record<string, string> = {
+  PROGRAMADO: "Programado",
+  REALIZADO: "Realizado",
+  CANCELADO: "Cancelado",
+  REPROGRAMADO: "Reprogramado",
+};
+
+export const ESTADO_PROGRAMA_LABELS: Record<string, string> = {
+  ACTIVO: "Activo",
+  FINALIZADO: "Finalizado",
+  CANCELADO: "Cancelado",
+};
+
+/** Fecha guardada como 00:00 UTC → "mié 02/12". */
+export function diaCorto(fecha: string | Date): string {
+  const d = typeof fecha === "string" ? new Date(fecha) : fecha;
+  return d.toLocaleDateString("es-UY", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
+}
 
 export const ESTADO_CLIENTE_LABELS: Record<string, string> = {
   PROSPECTO: "Prospecto",

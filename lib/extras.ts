@@ -36,6 +36,32 @@ const DEFAULTS_EXTRAS = [
   },
 ];
 
+// Servicios por unidad (por sesión o por visita): se programan como turnos
+// dentro de un ProgramaServicio y se facturan por semana. Precios sin IVA,
+// IVA 10%. horasReferencia es la duración típica, solo para el margen
+// estimado del catálogo (el costo real sale de las horas de cada turno).
+const DEFAULTS_SERVICIOS_UNIDAD = [
+  { nombre: "Acompañamiento a sesión/consulta", precioSinIva: 2500, horasReferencia: 3 },
+  {
+    nombre: "Paquete sesión completa",
+    precioSinIva: 3900,
+    horasReferencia: 7,
+    descripcion: "Acompañamiento a clínica + 4 h en domicilio.",
+  },
+  { nombre: "Acompañamiento domiciliario 4 h", precioSinIva: 1400, horasReferencia: 4 },
+  { nombre: "Hora suelta", precioSinIva: 350, horasReferencia: 1 },
+  { nombre: "Día extra de cuidado 4 h", precioSinIva: 1545, horasReferencia: 4 },
+  { nombre: "Visita mañana 1,5 h", precioSinIva: 773, horasReferencia: 1.5 },
+  { nombre: "Visita tarde 1 h", precioSinIva: 545, horasReferencia: 1 },
+  { nombre: "Visita noche 1 h", precioSinIva: 591, horasReferencia: 1 },
+].map((s) => ({
+  ...s,
+  unidad: "POR_VISITA" as const,
+  aplicaIva: true,
+  categoria: "SERVICIO_UNIDAD" as const,
+  descripcion: "descripcion" in s ? s.descripcion : null,
+}));
+
 /**
  * Devuelve el catálogo de extras, creando los que falten.
  *
@@ -46,7 +72,7 @@ const DEFAULTS_EXTRAS = [
 export async function getExtrasConfig() {
   const existentes = await prisma.extraServicio.findMany({ orderBy: { createdAt: "asc" } });
   const nombres = new Set(existentes.map((e) => e.nombre));
-  const faltantes = DEFAULTS_EXTRAS.filter((e) => !nombres.has(e.nombre));
+  const faltantes = [...DEFAULTS_EXTRAS, ...DEFAULTS_SERVICIOS_UNIDAD].filter((e) => !nombres.has(e.nombre));
 
   if (faltantes.length > 0) {
     await prisma.extraServicio.createMany({ data: faltantes });
