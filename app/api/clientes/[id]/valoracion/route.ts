@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { datosValoracion, medicamentosValidos } from "@/lib/valoracion";
 import { mesDe, montoDeValoracion } from "@/lib/facturadores";
+import { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -31,15 +32,42 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     mes: mesDe(fecha),
   };
 
-  const montoLiquidado = await montoDeValoracion();
+  // "Valoración sin costo" (solo desde el panel admin): no se le liquida al
+  // médico. Si ya existía, se cambia el monto solo cuando se tilda o destilda
+  // la opción, y nunca sobre un mes ya liquidado para ese médico.
+  const precio = await montoDeValoracion();
+  const sinCosto = body.sinCosto === true;
+  const montoLiquidado = sinCosto ? new Prisma.Decimal(0) : precio;
+  const existente = await prisma.valoracionInicial.findUnique({
+    where: { clienteId: params.id },
+    select: { montoLiquidado: true, medicoId: true, mes: true },
+  });
+  let nuevoMonto: Prisma.Decimal | undefined;
+  if (existente && typeof body.sinCosto === "boolean") {
+    const eraCero = new Prisma.Decimal(existente.montoLiquidado).isZero();
+    if (sinCosto && !eraCero) nuevoMonto = new Prisma.Decimal(0);
+    if (!sinCosto && eraCero) nuevoMonto = precio;
+  }
+  if (nuevoMonto !== undefined) {
+    const liquidada = await prisma.liquidacionFacturador.findUnique({
+      where: { profesionalId_mes: { profesionalId: existente!.medicoId, mes: existente!.mes } },
+    });
+    if (liquidada) {
+      return NextResponse.json(
+        { error: `La liquidación de ${existente!.mes} de ese médico ya está procesada: no se puede cambiar si la valoración tiene costo.` },
+        { status: 409 }
+      );
+    }
+  }
+
   const valoracion = await prisma.$transaction(async (tx) => {
     const v = await tx.valoracionInicial.upsert({
       where: { clienteId: params.id },
-      // montoLiquidado solo se fija acá, en el `create`: si el registro ya
-      // existía, upsert usa el `update` de abajo y nunca lo vuelve a tocar
-      // aunque cambie el precio de lista.
+      // montoLiquidado se fija en el `create`. Después solo cambia si se
+      // tilda/destilda "sin costo" (nuevoMonto); un cambio del precio de
+      // lista nunca lo recalcula.
       create: { clienteId: params.id, ...data, montoLiquidado },
-      update: data,
+      update: nuevoMonto !== undefined ? { ...data, montoLiquidado: nuevoMonto } : data,
     });
     await tx.medicamentoValoracion.deleteMany({ where: { valoracionId: v.id } });
     if (medicamentos.length > 0) {
