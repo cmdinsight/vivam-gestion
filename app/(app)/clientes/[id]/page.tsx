@@ -47,6 +47,29 @@ type Turno = {
   trabajadorId: string;
 };
 
+// Turno / programa por unidad (servicios por sesión/visita).
+type TurnoServicio = {
+  id: string;
+  fecha: string;
+  horaInicio: string;
+  horaFin: string;
+  trabajadorId: string | null;
+  requiereCuidador: boolean;
+  servicio: { nombre: string };
+  trabajador: { nombre: string } | null;
+  profesional: { nombre: string } | null;
+  programa: { id: string };
+};
+type ProgramaResumen = {
+  id: string;
+  nombre: string;
+  cotizacion: string | null;
+  fechaInicio: string;
+  fechaFin: string;
+  totalTurnos: number;
+  sinCuidador: number;
+};
+
 const EMPTY_FORM = {
   trabajadorId: "",
   diasSemana: [] as number[],
@@ -64,6 +87,8 @@ export default function ClienteDetailPage() {
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
   const [mes, setMes] = useState(currentMonth());
   const [turnos, setTurnos] = useState<Turno[]>([]);
+  const [turnosServicio, setTurnosServicio] = useState<TurnoServicio[]>([]);
+  const [programas, setProgramas] = useState<ProgramaResumen[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -90,11 +115,17 @@ export default function ClienteDetailPage() {
     fetch(`/api/turnos?clienteId=${id}&mes=${mes}`)
       .then((r) => r.json())
       .then(setTurnos);
+    fetch(`/api/turnos-servicio?clienteId=${id}&mes=${mes}`)
+      .then((r) => r.json())
+      .then((d) => setTurnosServicio(Array.isArray(d) ? d : []));
   }
 
   useEffect(() => {
     loadCliente();
     loadAsignaciones();
+    fetch(`/api/programas?clienteId=${id}`)
+      .then((r) => r.json())
+      .then((d) => setProgramas(Array.isArray(d) ? d : []));
     fetch("/api/trabajadores")
       .then((r) => r.json())
       .then((d) => setTrabajadores(d.filter((t: Trabajador) => t.estado === "ACTIVO")));
@@ -178,6 +209,32 @@ export default function ClienteDetailPage() {
           </Link>
         </div>
       </div>
+
+      {programas.length > 0 && (
+        <div className="card p-5 space-y-2">
+          <h2 className="font-display text-lg">Programas por unidad (sesiones / visitas)</h2>
+          <p className="text-xs text-navy/50">
+            Los turnos de estos programas se gestionan dentro de cada programa: ahí se asigna el cuidador, se marcan
+            realizados y se factura por semana.
+          </p>
+          {programas.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-navy/5 pt-2">
+              <div className="text-sm">
+                <span className="font-semibold">{p.nombre}</span>
+                {p.cotizacion && <span className="text-navy/50"> · Cotización {p.cotizacion}</span>}
+                <span className="text-navy/50">
+                  {" "}
+                  · {p.totalTurnos} turnos
+                  {p.sinCuidador > 0 && <span className="text-red-600"> · {p.sinCuidador} sin cuidador</span>}
+                </span>
+              </div>
+              <Link href={`/programas/${p.id}`} className="btn-accent text-sm">
+                Ver turnos y asignar cuidador
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="card p-5">
         <div className="flex items-center justify-between mb-3">
@@ -371,8 +428,24 @@ export default function ClienteDetailPage() {
           mes={mes}
           renderDay={(fecha) => {
             const delDia = turnos.filter((t) => t.fecha.slice(0, 10) === dateInput(fecha));
+            const delDiaServicio = turnosServicio.filter((t) => t.fecha.slice(0, 10) === dateInput(fecha));
             return (
               <div className="space-y-0.5">
+                {delDiaServicio.map((t) => {
+                  const quien = t.trabajador?.nombre ?? (t.requiereCuidador ? "Sin asignar" : t.profesional?.nombre ?? "Profesional");
+                  return (
+                    <Link
+                      key={t.id}
+                      href={`/programas/${t.programa.id}`}
+                      className={`block truncate rounded px-1 hover:underline ${
+                        t.requiereCuidador && !t.trabajadorId ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
+                      }`}
+                      title={`${t.servicio.nombre} · ${quien} · ${t.horaInicio}-${t.horaFin}`}
+                    >
+                      {t.horaInicio} {quien.split(" ")[0]}
+                    </Link>
+                  );
+                })}
                 {delDia.map((t) => (
                   <div
                     key={t.id}

@@ -166,6 +166,8 @@ export default function ProgramaDetailPage() {
   const [form, setForm] = useState(NUEVO_TURNO);
   const [hasta, setHasta] = useState(dateInput(new Date()));
   const [msg, setMsg] = useState("");
+  const [cuidadorLote, setCuidadorLote] = useState("");
+  const [msgLote, setMsgLote] = useState("");
 
   function load() {
     fetch(`/api/programas/${id}`)
@@ -250,6 +252,17 @@ export default function ProgramaDetailPage() {
     return api(`/api/turnos-servicio/${t.id}`, "PUT", { accion: "reprogramar", nuevaFecha, horaInicio, horaFin, motivo });
   };
   const asignar = (t: Turno, trabajadorId: string) => api(`/api/turnos-servicio/${t.id}`, "PUT", { trabajadorId });
+
+  async function asignarTodos(soloSinAsignar: boolean) {
+    if (!cuidadorLote && !confirm("¿Quitar el cuidador de todos los turnos programados de este programa?")) return;
+    const out = await api(`/api/programas/${id}/asignar`, "POST", { trabajadorId: cuidadorLote, soloSinAsignar });
+    if (out) {
+      setMsgLote(
+        `${out.asignados} turno(s) actualizados.` +
+          (out.salteados.length > 0 ? ` Salteados por mes ya liquidado: ${out.salteados.join(", ")}.` : "")
+      );
+    }
+  }
 
   async function generarCobros() {
     const out = await api(`/api/programas/${id}/cobros`, "POST", { hasta });
@@ -413,6 +426,30 @@ export default function ProgramaDetailPage() {
           <button className="btn-ghost text-sm" onClick={() => setShowForm(!showForm)}>
             + Agregar turnos
           </button>
+        </div>
+
+        <div className="card p-4 flex flex-wrap items-end gap-2">
+          <div>
+            <label className="label">Asignar cuidador a los turnos programados</label>
+            <select className="input min-w-[14rem]" value={cuidadorLote} onChange={(e) => setCuidadorLote(e.target.value)}>
+              <option value="">Sin asignar (quitar)</option>
+              {trabajadores.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="btn-primary text-sm" type="button" onClick={() => asignarTodos(true)} disabled={!cuidadorLote}>
+            Asignar a los sin cuidador
+          </button>
+          <button className="btn-ghost text-sm" type="button" onClick={() => asignarTodos(false)}>
+            Asignar a todos
+          </button>
+          <p className="text-xs text-navy/50 w-full">
+            Solo afecta turnos programados que requieren cuidador. Para un turno puntual, usá el selector de cada fila.
+          </p>
+          {msgLote && <p className="text-sm text-teal w-full">{msgLote}</p>}
         </div>
 
         {showForm && (
