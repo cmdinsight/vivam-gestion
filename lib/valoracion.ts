@@ -1,4 +1,27 @@
-import type { TipoMovilidad, TipoContinencia, TipoAyuda, PlanContratado } from "@prisma/client";
+import type { TipoMovilidad, TipoContinencia, TipoAyuda, PlanContratado, TipoFacturacion } from "@prisma/client";
+
+// El formulario usa un solo desplegable para "Plan recomendado": o un plan
+// mensual, o una modalidad sin plan (por hora / por unidad). Acá se separa en
+// los dos campos de ValoracionInicial.
+const MODALIDADES_SIN_PLAN = ["POR_HORA", "POR_UNIDAD"];
+
+function recomendacion(valor: string | null): {
+  planRecomendado: PlanContratado | null;
+  facturacionRecomendada: TipoFacturacion | null;
+} {
+  if (!valor) return { planRecomendado: null, facturacionRecomendada: null };
+  if (MODALIDADES_SIN_PLAN.includes(valor)) {
+    return { planRecomendado: null, facturacionRecomendada: valor as TipoFacturacion };
+  }
+  return { planRecomendado: valor as PlanContratado, facturacionRecomendada: "PLAN_MENSUAL" };
+}
+
+/** Valor del desplegable a partir de lo guardado (inverso de recomendacion()). */
+export function valorRecomendacion(v: { planRecomendado: string | null; facturacionRecomendada?: string | null }): string {
+  if (v.planRecomendado) return v.planRecomendado;
+  if (v.facturacionRecomendada && MODALIDADES_SIN_PLAN.includes(v.facturacionRecomendada)) return v.facturacionRecomendada;
+  return "";
+}
 
 // Mapea el body del formulario (mismo shape en el portal del médico y en el
 // panel admin) a los datos de ValoracionInicial. Corresponde 1 a 1 con el
@@ -58,7 +81,7 @@ export function datosValoracion(body: Record<string, unknown>) {
     banoAdaptado: s(body.banoAdaptado),
     conviveConOtros: s(body.conviveConOtros),
 
-    planRecomendado: s(body.planRecomendado) as PlanContratado | null,
+    ...recomendacion(s(body.planRecomendado)),
     justificacionClinica: s(body.justificacionClinica),
     cupoProcederesRecomendado: n(body.cupoProcederesRecomendado),
     observacionesCuidador: s(body.observacionesCuidador),

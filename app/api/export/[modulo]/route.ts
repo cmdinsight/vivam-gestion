@@ -20,7 +20,12 @@ export async function GET(req: NextRequest, { params }: { params: { modulo: stri
         Plan: c.plan ? PLAN_LABELS[c.plan] : "",
         FechaInicio: dateInput(c.fechaInicio),
         Modalidad: c.modalidad ? MODALIDAD_LABELS[c.modalidad] : "",
-        PrecioMensual: c.facturacion === "POR_HORA" ? "Según turnos" : c.precioMensual.toString(),
+        PrecioMensual:
+          c.facturacion === "POR_UNIDAD"
+            ? "Según programa"
+            : c.facturacion === "POR_HORA"
+              ? "Según turnos"
+              : c.precioMensual.toString(),
         Estado: ESTADO_CLIENTE_LABELS[c.estado],
       }));
       const csv = toCsv(rows, Object.keys(rows[0] ?? { Paciente: "" }));

@@ -50,10 +50,17 @@ export async function calcularMes(trabajadorId: string, mes: string) {
   let sueldoNominal: Prisma.Decimal;
 
   if (trabajador.tipoTarifa === "HORA") {
-    const turnos = await prisma.turno.findMany({
+    const turnosFijos = await prisma.turno.findMany({
       where: { trabajadorId, mes, estado: { not: "NO_TRABAJADO" } },
       select: { horas: true, horaInicio: true },
     });
+    // Servicios por unidad (lib/programas.ts): solo los REALIZADOS, por sus
+    // horas reales y al mismo costo hora — nunca por el precio de venta.
+    const turnosServicio = await prisma.turnoServicio.findMany({
+      where: { trabajadorId, mes, estado: "REALIZADO", requiereCuidador: true },
+      select: { horas: true, horaInicio: true },
+    });
+    const turnos = [...turnosFijos, ...turnosServicio];
     horasTotales = turnos.reduce((acc, t) => acc.add(t.horas), D(0));
     const costoTotalHoras = turnos.reduce((acc, t) => {
       const tarifa = esDiurno(t.horaInicio) ? cfg.tarifaHoraDiurna : cfg.tarifaHoraNocturna;

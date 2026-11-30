@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { money, num, currentMonth, monthLabel, shiftMonth, dateInput } from "@/lib/format";
+import { money, num, currentMonth, monthLabel, shiftMonth, dateInput, diaCorto, ESTADO_TURNO_SERVICIO_LABELS } from "@/lib/format";
+import Link from "next/link";
 import CalendarGrid from "@/components/CalendarGrid";
 
 type Trabajador = {
@@ -48,6 +49,18 @@ type Resumen = {
   };
   procesado: boolean;
   turnos: TurnoT[];
+  // Turnos de programas por unidad (servicios por sesión/visita). Los
+  // REALIZADOS suman sus horas a la liquidación de cuidadores por hora.
+  turnosServicio?: {
+    id: string;
+    fecha: string;
+    horaInicio: string;
+    horaFin: string;
+    horas: string;
+    estado: string;
+    servicio: { nombre: string };
+    programa: { id: string; nombre: string; cliente: { nombrePaciente: string } };
+  }[];
   saldoAguinaldo: string;
   saldoLicencia: string;
   movimientos: { id: string; tipo: string; mes: string; monto: string; esPago: boolean; descripcion: string | null; fecha: string }[];
@@ -569,6 +582,45 @@ export default function TrabajadorDetailPage() {
               </tbody>
             </table>
           </div>
+
+          {resumen.turnosServicio && resumen.turnosServicio.length > 0 && (
+            <div className="card p-5 overflow-x-auto">
+              <h2 className="font-display text-lg mb-1">Turnos de programas por unidad</h2>
+              <p className="text-xs text-navy/50 mb-3">
+                Los realizados suman sus horas reales a la liquidación (solo cuidadores por hora), al mismo costo hora.
+                Se marcan desde el programa.
+              </p>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left border-b border-navy/10 text-navy/60">
+                    <th className="p-2">Fecha</th>
+                    <th className="p-2">Horario</th>
+                    <th className="p-2">Horas</th>
+                    <th className="p-2">Paciente / servicio</th>
+                    <th className="p-2">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resumen.turnosServicio.map((t) => (
+                    <tr key={t.id} className="border-b border-navy/5">
+                      <td className="p-2 whitespace-nowrap">{diaCorto(t.fecha)}</td>
+                      <td className="p-2">
+                        {t.horaInicio}–{t.horaFin}
+                      </td>
+                      <td className="p-2">{num(t.horas, 1)}</td>
+                      <td className="p-2">
+                        <Link href={`/programas/${t.programa.id}`} className="hover:text-teal">
+                          {t.programa.cliente.nombrePaciente}
+                        </Link>{" "}
+                        · {t.servicio.nombre}
+                      </td>
+                      <td className="p-2">{ESTADO_TURNO_SERVICIO_LABELS[t.estado]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <div className="card p-5">
             <h2 className="font-display text-lg mb-3">Movimientos de provisión (últimos)</h2>

@@ -18,6 +18,8 @@ export async function POST(req: NextRequest) {
       unidad: body.unidad,
       aplicaIva: body.aplicaIva ?? true,
       descripcion: body.descripcion || null,
+      categoria: body.categoria === "SERVICIO_UNIDAD" ? "SERVICIO_UNIDAD" : "EXTRA",
+      horasReferencia: body.horasReferencia ?? null,
     },
   });
   return NextResponse.json(extra, { status: 201 });
@@ -33,6 +35,7 @@ export async function PUT(req: NextRequest) {
     unidad: string;
     aplicaIva: boolean;
     activo: boolean;
+    horasReferencia?: number | null;
   }[] = body.extras || [];
 
   await Promise.all(
@@ -45,6 +48,8 @@ export async function PUT(req: NextRequest) {
           unidad: e.unidad as "POR_VISITA" | "POR_MES",
           aplicaIva: e.aplicaIva,
           activo: e.activo,
+          // Solo si viene en el body: la tabla de extras de siempre no lo manda.
+          ...(e.horasReferencia !== undefined ? { horasReferencia: e.horasReferencia } : {}),
         },
       })
     )

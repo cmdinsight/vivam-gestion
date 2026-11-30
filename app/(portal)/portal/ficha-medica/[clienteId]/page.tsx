@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   PLAN_LABELS,
+  FACTURACION_LABELS,
   TIPO_MOVILIDAD_LABELS,
   TIPO_CONTINENCIA_LABELS,
   TIPO_AYUDA_LABELS,
@@ -55,6 +56,7 @@ type Valoracion = {
   banoAdaptado: string | null;
   conviveConOtros: string | null;
   planRecomendado: string | null;
+  facturacionRecomendada?: string | null;
   justificacionClinica: string | null;
   cupoProcederesRecomendado: number | null;
   observacionesCuidador: string | null;
@@ -201,7 +203,16 @@ export default function FichaMedicaPage() {
 
           <div className="card p-5 space-y-2">
             <h2 className="font-display text-lg">Plan de cuidado sugerido</h2>
-            <Campo label="Plan recomendado" valor={valoracion.planRecomendado ? PLAN_LABELS[valoracion.planRecomendado] : null} />
+            <Campo
+              label="Plan recomendado"
+              valor={
+                valoracion.planRecomendado
+                  ? PLAN_LABELS[valoracion.planRecomendado]
+                  : valoracion.facturacionRecomendada
+                    ? FACTURACION_LABELS[valoracion.facturacionRecomendada]
+                    : null
+              }
+            />
             <Campo label="Justificación clínica" valor={valoracion.justificacionClinica} />
             <Campo
               label="Cupo de procederes recomendado"

@@ -40,6 +40,10 @@ enum Modalidad {
 enum TipoFacturacion {
   PLAN_MENSUAL
   POR_HORA
+  // Servicios por unidad (por sesión o por visita) dentro de un
+  // ProgramaServicio. Se facturan semanalmente con CobroSemanal, nunca con el
+  // Cobro mensual.
+  POR_UNIDAD
 }
 
 model Cliente {
@@ -64,6 +68,7 @@ model Cliente {
   procederes          ProcederEjecutado[]
   reportesDiarios     ReporteDiario[]
   valoracion          ValoracionInicial?
+  programas           ProgramaServicio[]
 }
 
 enum EstadoCobro {
@@ -126,6 +131,7 @@ model Trabajador {
   movimientos                   MovimientoProvision[]
   reportesDiarios               ReporteDiario[]
   acceso                        CuidadorAcceso?
+  turnosServicio                TurnoServicio[]
 }
 
 // Vincula un cliente con un cuidador fijo según un patrón semanal recurrente
@@ -260,19 +266,34 @@ enum UnidadFacturacion {
   POR_MES
 }
 
+enum CategoriaExtra {
+  // Extras y procederes cotizables aparte del plan mensual (catálogo original).
+  EXTRA
+  // Servicios por unidad (sesión / visita) que se programan como
+  // TurnoServicio dentro de un ProgramaServicio y se facturan por semana.
+  SERVICIO_UNIDAD
+}
+
 // Catálogo de servicios extra / procederes cotizables aparte del plan
-// (ej. visita médica domiciliaria, reporte PDF mensual). Todavía no está
-// conectado a la facturación de Cobros — es solo el catálogo de precios.
+// (ej. visita médica domiciliaria, reporte PDF mensual). Los de categoría
+// EXTRA siguen siendo solo catálogo de precios (no conectados a Cobros). Los
+// de categoría SERVICIO_UNIDAD sí se facturan, vía TurnoServicio →
+// CobroSemanal (ver lib/programas.ts).
 model ExtraServicio {
-  id           String            @id @default(cuid())
-  nombre       String
-  precioSinIva Decimal           @db.Decimal(12, 2)
-  unidad       UnidadFacturacion
-  aplicaIva    Boolean           @default(true)
-  activo       Boolean           @default(true)
-  descripcion  String?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  id              String            @id @default(cuid())
+  nombre          String
+  precioSinIva    Decimal           @db.Decimal(12, 2)
+  unidad          UnidadFacturacion
+  aplicaIva       Boolean           @default(true)
+  activo          Boolean           @default(true)
+  descripcion     String?
+  categoria       CategoriaExtra    @default(EXTRA)
+  // Duración típica del servicio. Solo sirve para mostrar el margen estimado
+  // en el catálogo: el costo real de cada turno sale de SUS horas reales.
+  horasReferencia Decimal?          @db.Decimal(6, 2)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  turnosServicio  TurnoServicio[]
 }
 
 
@@ -332,6 +353,7 @@ model Profesional {
   turnosBackup    TurnoGuardia[]          @relation("GuardiaBackup")
   liquidaciones   LiquidacionFacturador[]
   valoraciones    ValoracionInicial[]
+  turnosServicio  TurnoServicio[]
 
   @@index([rol, estado])
 }
@@ -607,6 +629,9 @@ model ValoracionInicial {
 
   // 10. Plan de cuidado sugerido
   planRecomendado           PlanContratado?
+  // Modalidad recomendada. PLAN_MENSUAL va junto con planRecomendado;
+  // POR_HORA y POR_UNIDAD (servicios por sesión/visita) no llevan plan.
+  facturacionRecomendada    TipoFacturacion?
   justificacionClinica      String?         @db.Text
   cupoProcederesRecomendado Int?
   observacionesCuidador     String?         @db.Text
@@ -627,4 +652,146 @@ model MedicamentoValoracion {
   dosis        String?
   horario      String?
   via          String?
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SERVICIOS POR UNIDAD (por sesión o por visita)
+//
+// Distinto de los planes mensuales: un ProgramaServicio agrupa turnos
+// puntuales (TurnoServicio) de un cliente entre dos fechas. Cada turno lleva
+// un servicio del catálogo (ExtraServicio categoría SERVICIO_UNIDAD) con su
+// precio congelado al crearlo. Se factura por semana (lunes a domingo) con
+// CobroSemanal; al cuidador se le liquida por las horas reales del turno a
+// costo hora de Configuración (lib/payroll.ts), nunca por el precio de venta.
+// No usa el modelo Turno a propósito: Turno exige cuidador asignado y está
+// atado a AsignacionFija, al calendario y a la liquidación de los planes.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum ModoFacturacionPrograma {
+  // Se factura al comienzo de la semana lo programado; lo que después se
+  // cancela o reprograma se acredita en la factura siguiente.
+  ADELANTADO
+  // Se factura al cierre de la semana solo lo realizado.
+  AL_CIERRE
+}
+
+enum EstadoPrograma {
+  ACTIVO
+  FINALIZADO
+  CANCELADO
+}
+
+enum EstadoTurnoServicio {
+  PROGRAMADO
+  REALIZADO
+  CANCELADO
+  REPROGRAMADO
+}
+
+model ProgramaServicio {
+  id               String                  @id @default(cuid())
+  clienteId        String
+  cliente          Cliente                 @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  nombre           String
+  // Nº de cotización de origen (ej. "2026-091").
+  cotizacion       String?
+  fechaInicio      DateTime
+  fechaFin         DateTime
+  modoFacturacion  ModoFacturacionPrograma @default(AL_CIERRE)
+  estado           EstadoPrograma          @default(ACTIVO)
+  domicilio        String?
+  lugarAtencion    String?
+  contactoNombre   String?
+  contactoTelefono String?
+  contactoEmail    String?
+  // Indicación por defecto que se copia a cada turno nuevo (ej. ayuno).
+  indicaciones     String?                 @db.Text
+  notas            String?                 @db.Text
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  turnos           TurnoServicio[]
+  cobros           CobroSemanal[]
+
+  @@index([clienteId])
+}
+
+model TurnoServicio {
+  id               String              @id @default(cuid())
+  programaId       String
+  programa         ProgramaServicio    @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  servicioId       String
+  servicio         ExtraServicio       @relation(fields: [servicioId], references: [id], onDelete: Restrict)
+  fecha            DateTime
+  mes              String
+  horaInicio       String
+  horaFin          String
+  horas            Decimal             @db.Decimal(6, 2)
+  // Precio unitario congelado al crear el turno: si después cambia el
+  // catálogo, lo ya programado no se reprecia.
+  precioSinIva     Decimal             @db.Decimal(12, 2)
+  aplicaIva        Boolean             @default(true)
+  // false cuando el turno lo cubre solo un profesional (ej. el médico acompaña
+  // la primera sesión): no hay costo de cuidador.
+  requiereCuidador Boolean             @default(true)
+  trabajadorId     String?
+  trabajador       Trabajador?         @relation(fields: [trabajadorId], references: [id], onDelete: SetNull)
+  profesionalId    String?
+  profesional      Profesional?        @relation(fields: [profesionalId], references: [id], onDelete: SetNull)
+  // Lo que se le paga al profesional por este turno, si corresponde. No pasa
+  // por la liquidación de facturadores: solo entra en el margen del turno.
+  costoProfesional Decimal?            @db.Decimal(12, 2)
+  estado           EstadoTurnoServicio @default(PROGRAMADO)
+  motivo           String?
+  // Si estado = REPROGRAMADO, el turno nuevo que lo reemplaza.
+  reprogramadoAId  String?             @unique
+  reprogramadoA    TurnoServicio?      @relation("Reprogramacion", fields: [reprogramadoAId], references: [id], onDelete: SetNull)
+  reprogramadoDe   TurnoServicio?      @relation("Reprogramacion")
+  indicaciones     String?             @db.Text
+  notas            String?             @db.Text
+  // Cobro semanal en el que se facturó, y en el que se acreditó si después se
+  // canceló/reprogramó con ese cobro ya cerrado.
+  cobroSemanalId   String?
+  cobroSemanal     CobroSemanal?       @relation("TurnoFacturado", fields: [cobroSemanalId], references: [id], onDelete: SetNull)
+  acreditadoEnId   String?
+  acreditadoEn     CobroSemanal?       @relation("TurnoAcreditado", fields: [acreditadoEnId], references: [id], onDelete: SetNull)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([programaId, fecha])
+  @@index([trabajadorId, mes])
+}
+
+// Factura semanal de un programa. Igual que Cobro: mientras está PENDIENTE se
+// recalcula en cada "Generar"; COBRADO / ATRASADO queda congelado.
+model CobroSemanal {
+  id               String                  @id @default(cuid())
+  programaId       String
+  programa         ProgramaServicio        @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  // Lunes de la semana (fecha UTC 00:00).
+  semanaInicio     DateTime
+  // Mes al que se imputa la semana en el panel: el de su jueves (criterio
+  // ISO), así una semana que arranca a fin de mes cuenta en el mes donde
+  // cae la mayoría de sus días.
+  mes              String
+  modoFacturacion  ModoFacturacionPrograma
+  unidades         Int                     @default(0)
+  subtotal         Decimal                 @default(0) @db.Decimal(12, 2)
+  // Sin IVA: turnos facturados por adelantado en semanas anteriores que
+  // después se cancelaron o reprogramaron.
+  credito          Decimal                 @default(0) @db.Decimal(12, 2)
+  iva              Decimal                 @default(0) @db.Decimal(12, 2)
+  total            Decimal                 @default(0) @db.Decimal(12, 2)
+  fechaVencimiento DateTime
+  estado           EstadoCobro             @default(PENDIENTE)
+  montoCobrado     Decimal?                @db.Decimal(12, 2)
+  fechaCobro       DateTime?
+  notas            String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  turnos           TurnoServicio[]         @relation("TurnoFacturado")
+  acreditados      TurnoServicio[]         @relation("TurnoAcreditado")
+
+  @@unique([programaId, semanaInicio])
+  @@index([mes])
 }
