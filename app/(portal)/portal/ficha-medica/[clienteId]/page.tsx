@@ -111,7 +111,14 @@ export default function FichaMedicaPage() {
       <Link href="/portal/reportar" className="text-sm text-teal hover:underline">
         ← Volver
       </Link>
-      <h1 className="font-display text-2xl">Ficha médica</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-display text-2xl">Ficha médica</h1>
+        {valoracion && (
+          <Link href={`/portal/ficha-medica/${clienteId}/pdf`} className="btn-accent text-sm">
+            Descargar PDF
+          </Link>
+        )}
+      </div>
 
       {error ? (
         <p className="text-red-600">No se pudo cargar la ficha médica.</p>

@@ -21,7 +21,7 @@ export default function Nav({ nombre }: { nombre: string }) {
   const pathname = usePathname();
 
   return (
-    <header className="bg-navy sticky top-0 z-10">
+    <header className="bg-navy sticky top-0 z-10 print:hidden">
       <div className="max-w-6xl mx-auto px-4 flex items-center justify-between h-14">
         <span className="font-display text-champagne text-xl tracking-wide">Vivam</span>
         <div className="flex items-center gap-3 text-crema/90 text-sm">
