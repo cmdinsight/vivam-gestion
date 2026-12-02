@@ -9,7 +9,9 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/auth/login") ||
     pathname.startsWith("/api/setup") ||
     pathname.startsWith("/_next") ||
-    pathname.startsWith("/favicon")
+    pathname.startsWith("/favicon") ||
+    // Logo de los documentos: público, lo usan el panel y el portal.
+    pathname === "/vivam-emblema.png"
   ) {
     return NextResponse.next();
   }

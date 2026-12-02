@@ -145,9 +145,13 @@ export default function ContratoDocumento({
 
       <article className="bg-white mx-auto max-w-[210mm] rounded-xl shadow-sm border border-navy/10 p-8 sm:p-10 space-y-4 print:shadow-none print:border-0 print:rounded-none print:p-0 print:max-w-none">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-navy pb-3">
-          <div>
-            <p className="font-display text-3xl text-navy leading-none">Vivam</p>
-            <p className="text-xs text-navy/60 tracking-wide mt-1">Cuidados domiciliarios</p>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/vivam-emblema.png" alt="" aria-hidden="true" className="h-12 w-12 shrink-0" />
+            <div>
+              <p className="font-display text-3xl text-navy leading-none">Vivam</p>
+              <p className="text-xs text-navy/60 tracking-wide mt-1">Cuidados domiciliarios</p>
+            </div>
           </div>
           <div className="text-right">
             <p className="font-display text-lg text-navy leading-tight">Contrato de servicios de cuidado domiciliario</p>
