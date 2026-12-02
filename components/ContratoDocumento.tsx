@@ -17,7 +17,7 @@ import { money, diaCorto } from "@/lib/format";
 // Es un modelo generado por el sistema: conviene que lo revise un abogado
 // antes de usarlo como contrato tipo.
 
-const VIVAM = {
+export const VIVAM = {
   titulares: "Gonzalez Guerrero Manuel Alejandro y Arredondo Diez Camila",
   rut: "220266830010",
   domicilio: "Montevideo, Uruguay",
@@ -96,14 +96,20 @@ function nombreArchivo(d: ContratoDatos) {
   return `Vivam-Contrato-${p}${d.programa.cotizacion ? "-" + d.programa.cotizacion : ""}`;
 }
 
+// Quién firma por VIVAM (el profesional con el nombre de VIVAM.firmante):
+// su firma cargada en Profesionales y su N° de Caja Profesional.
+export type FirmaVivam = { imagen: string | null; caja: string | null } | null;
+
 export default function ContratoDocumento({
   datos,
   valoracion,
   volverHref,
+  firmaVivam = null,
 }: {
   datos: ContratoDatos;
   valoracion: ValoracionBreve;
   volverHref: string;
+  firmaVivam?: FirmaVivam;
 }) {
   useEffect(() => {
     const anterior = document.title;
@@ -317,12 +323,20 @@ export default function ContratoDocumento({
           En prueba de conformidad, se firman dos ejemplares de un mismo tenor en el lugar y la fecha indicados.
         </p>
 
-        <div className="grid grid-cols-2 gap-10 pt-12">
+        <div className="grid grid-cols-2 gap-10 pt-4">
           <div className="text-center text-sm">
+            <div className="h-20 flex items-end justify-center">
+              {firmaVivam?.imagen && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={firmaVivam.imagen} alt={`Firma de ${VIVAM.firmante}`} className="max-h-20 w-auto -mb-2" />
+              )}
+            </div>
             <div className="border-t border-navy/60 pt-1">Por VIVAM</div>
             <p className="text-xs text-navy/60">{VIVAM.firmante}</p>
+            {firmaVivam?.caja && <p className="text-xs text-navy/60">Caja de Profesionales N° {firmaVivam.caja}</p>}
           </div>
           <div className="text-center text-sm">
+            <div className="h-20" />
             <div className="border-t border-navy/60 pt-1">EL CLIENTE</div>
             <p className="text-xs text-navy/60">
               {responsable}, en nombre de {p.cliente.nombrePaciente}

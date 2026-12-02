@@ -344,6 +344,10 @@ model Profesional {
   zonas           String?
   estado          EstadoProfesional @default(ACTIVO)
   notas           String?
+  // Firma escaneada o dibujada (data URL PNG/JPEG). Sale en los documentos
+  // que firma: valoración inicial en PDF y, para quien firma por VIVAM, el
+  // contrato. Se lee aparte (/api/profesionales/[id]/firma), no en listados.
+  firmaImagen     String?           @db.Text
   // Login propio al portal de facturadores. Nulo hasta que el admin le
   // configura un acceso desde Profesionales; sin usuario no puede loguearse.
   usuario         String?           @unique

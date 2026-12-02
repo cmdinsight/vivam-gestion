@@ -11,7 +11,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     where: { clienteId: params.id },
     include: {
       medicamentos: true,
-      medico: { select: { id: true, nombre: true } },
+      medico: { select: { id: true, nombre: true, cajaProfesional: true, firmaImagen: true } },
       cliente: { select: { nombrePaciente: true } },
     },
   });

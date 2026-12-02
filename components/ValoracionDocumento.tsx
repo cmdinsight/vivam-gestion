@@ -19,7 +19,7 @@ type Medicamento = { farmaco: string; dosis: string | null; horario: string | nu
 
 export type ValoracionParaDocumento = {
   fecha: string;
-  medico: { nombre: string };
+  medico: { nombre: string; cajaProfesional?: string | null; firmaImagen?: string | null };
   cliente?: { nombrePaciente: string } | null;
   cedulaIdentidad: string | null;
   direccion: string | null;
@@ -316,8 +316,17 @@ export default function ValoracionDocumento({
         <footer className="pt-6 space-y-6">
           <div className="flex justify-end">
             <div className="text-center min-w-[16rem]">
+              {v.medico.firmaImagen ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={v.medico.firmaImagen} alt={`Firma de ${v.medico.nombre}`} className="h-20 w-auto mx-auto -mb-2" />
+              ) : (
+                <div className="h-16" />
+              )}
               <div className="border-t border-navy/40 pt-1 text-sm text-navy">{v.medico.nombre}</div>
               <p className="text-xs text-navy/55">Médico evaluador · Vivam</p>
+              {v.medico.cajaProfesional && (
+                <p className="text-xs text-navy/55">Caja de Profesionales N° {v.medico.cajaProfesional}</p>
+              )}
             </div>
           </div>
           <p className="text-[11px] leading-snug text-navy/50 border-t border-navy/10 pt-2">
