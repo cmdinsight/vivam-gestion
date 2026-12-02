@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     where: { clienteId },
     include: {
       medicamentos: true,
-      medico: { select: { nombre: true } },
+      medico: { select: { nombre: true, cajaProfesional: true, firmaImagen: true } },
       cliente: { select: { nombrePaciente: true } },
     },
   });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { money, dateInput, ROL_PROFESIONAL_LABELS, seguroVencido } from "@/lib/format";
+import FirmaPad from "@/components/FirmaPad";
 
 type Profesional = {
   id: string;
@@ -73,6 +74,10 @@ export default function ProfesionalesPage() {
   const [accesoForm, setAccesoForm] = useState({ usuario: "", password: "" });
   const [accesoError, setAccesoError] = useState("");
   const [accesoGuardando, setAccesoGuardando] = useState(false);
+  // Firma para documentos (valoración inicial, contrato).
+  const [firmaId, setFirmaId] = useState<string | null>(null);
+  const [firmaActual, setFirmaActual] = useState<string | null>(null);
+  const [firmaMsg, setFirmaMsg] = useState("");
 
   function load() {
     setLoading(true);
@@ -147,6 +152,38 @@ export default function ProfesionalesPage() {
     if (!confirm("¿Eliminar este profesional y todo su historial de notas, procederes y liquidaciones?")) return;
     await fetch(`/api/profesionales/${id}`, { method: "DELETE" });
     load();
+  }
+
+  function abrirFirma(p: Profesional) {
+    setFirmaMsg("");
+    setFirmaActual(null);
+    setFirmaId(p.id);
+    fetch(`/api/profesionales/${p.id}/firma`)
+      .then((r) => r.json())
+      .then((d) => setFirmaActual(d?.firmaImagen ?? null));
+  }
+
+  async function guardarFirma(dataUrl: string) {
+    if (!firmaId) return;
+    const res = await fetch(`/api/profesionales/${firmaId}/firma`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ firmaImagen: dataUrl }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setFirmaMsg(d.error || "No se pudo guardar la firma.");
+      return;
+    }
+    setFirmaActual(dataUrl);
+    setFirmaMsg("Firma guardada.");
+  }
+
+  async function borrarFirma() {
+    if (!firmaId || !confirm("¿Quitar la firma? Los documentos saldrán sin firma hasta que cargues otra.")) return;
+    await fetch(`/api/profesionales/${firmaId}/firma`, { method: "DELETE" });
+    setFirmaActual(null);
+    setFirmaMsg("Firma quitada.");
   }
 
   function abrirAcceso(p: Profesional) {
@@ -255,6 +292,23 @@ export default function ProfesionalesPage() {
           </button>
         ))}
       </div>
+
+      {firmaId && (
+        <div className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg">Firma — {items.find((p) => p.id === firmaId)?.nombre}</h2>
+            <button className="btn-ghost text-sm" onClick={() => setFirmaId(null)}>
+              Cerrar
+            </button>
+          </div>
+          <p className="text-xs text-navy/50">
+            Sale en la valoración inicial en PDF (médico evaluador, con su N° de Caja Profesional) y, para quien firma
+            por VIVAM, en el contrato.
+          </p>
+          <FirmaPad actual={firmaActual} onGuardar={guardarFirma} onBorrar={borrarFirma} />
+          {firmaMsg && <p className="text-sm text-teal">{firmaMsg}</p>}
+        </div>
+      )}
 
       {accesoId && (
         <form onSubmit={guardarAcceso} className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -461,6 +515,9 @@ export default function ProfesionalesPage() {
                       )}
                     </td>
                     <td className="p-3 text-right whitespace-nowrap">
+                      <button className="text-teal hover:underline mr-3" onClick={() => abrirFirma(p)}>
+                        Firma
+                      </button>
                       <button className="text-teal hover:underline mr-3" onClick={() => abrirAcceso(p)}>
                         {p.usuario ? "Cambiar acceso" : "Dar acceso"}
                       </button>
