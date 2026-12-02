@@ -14,7 +14,7 @@ export default function PortalNav({ nombre, rol }: { nombre: string; rol?: "ADMI
   ];
 
   return (
-    <header className="bg-navy sticky top-0 z-10">
+    <header className="bg-navy sticky top-0 z-10 print:hidden">
       <div className="max-w-4xl mx-auto px-4 flex items-center justify-between h-14">
         <span className="font-display text-champagne text-xl tracking-wide">
           Vivam · Portal {rol === "CUIDADOR" && <span className="text-crema/50 text-sm font-sans">cuidador</span>}

@@ -30,7 +30,15 @@ export default function ValoracionAdminPage() {
         <Link href={`/clientes/${id}`} className="text-sm text-teal hover:underline">
           ← {cliente.nombrePaciente}
         </Link>
-        <h1 className="font-display text-2xl mt-1">Ficha médica — Valoración inicial</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
+          <h1 className="font-display text-2xl">Ficha médica — Valoración inicial</h1>
+          <Link href={`/clientes/${id}/valoracion/pdf`} className="btn-accent text-sm">
+            Descargar PDF
+          </Link>
+        </div>
+        <p className="text-xs text-navy/50 mt-1">
+          El PDF sale con lo último guardado: si cambiaste algo, tocá &quot;Guardar valoración&quot; antes de descargar.
+        </p>
       </div>
 
       <ValoracionForm

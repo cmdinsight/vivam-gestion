@@ -89,3 +89,26 @@ h1, h2, h3, .font-display {
   font-size: 0.75rem;
   font-weight: 700;
 }
+
+/* Impresión / "Guardar como PDF" (valoración inicial y otros documentos). */
+@page {
+  size: A4;
+  margin: 14mm 14mm 16mm;
+}
+@media print {
+  html,
+  body {
+    background: white !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .doc-seccion {
+    break-inside: avoid;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

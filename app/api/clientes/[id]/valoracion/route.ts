@@ -9,7 +9,11 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const valoracion = await prisma.valoracionInicial.findUnique({
     where: { clienteId: params.id },
-    include: { medicamentos: true, medico: { select: { id: true, nombre: true } } },
+    include: {
+      medicamentos: true,
+      medico: { select: { id: true, nombre: true } },
+      cliente: { select: { nombrePaciente: true } },
+    },
   });
   return NextResponse.json(valoracion);
 }

@@ -18,7 +18,11 @@ export async function GET(req: NextRequest) {
 
   const valoracion = await prisma.valoracionInicial.findUnique({
     where: { clienteId },
-    include: { medicamentos: true, medico: { select: { nombre: true } } },
+    include: {
+      medicamentos: true,
+      medico: { select: { nombre: true } },
+      cliente: { select: { nombrePaciente: true } },
+    },
   });
   return NextResponse.json(valoracion);
 }
