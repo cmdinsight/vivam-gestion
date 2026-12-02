@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   dateInput,
   PLAN_LABELS,
@@ -93,6 +93,30 @@ export default function ValoracionForm({
   const [ok, setOk] = useState(false);
   const [existia, setExistia] = useState(false);
 
+  // Borrador local: mientras se completa la valoración se guarda una copia en
+  // este dispositivo (localStorage). Si se corta internet o se cierra la
+  // página antes de guardar, al volver se ofrece recuperarla. Se borra apenas
+  // la valoración se guarda bien en el sistema.
+  const claveBorrador = `vivam-valoracion-borrador-${clienteId}`;
+  type Borrador = { form: typeof EMPTY; medicamentos: Medicamento[]; guardadoEn: number };
+  const [borrador, setBorrador] = useState<Borrador | null>(null);
+  const inicial = useRef("");
+  const leerBorrador = (): Borrador | null => {
+    try {
+      const raw = localStorage.getItem(claveBorrador);
+      return raw ? (JSON.parse(raw) as Borrador) : null;
+    } catch {
+      return null;
+    }
+  };
+  const borrarBorrador = () => {
+    try {
+      localStorage.removeItem(claveBorrador);
+    } catch {
+      /* sin almacenamiento local: no hay nada que borrar */
+    }
+  };
+
   useEffect(() => {
     setLoading(true);
     fetch(cargarUrl)
@@ -163,8 +187,46 @@ export default function ValoracionForm({
         }
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => setLoading(false))
+      .finally(() => {
+        // Un borrador más nuevo que lo guardado: se ofrece recuperarlo.
+        const b = leerBorrador();
+        if (b) setBorrador(b);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargarUrl]);
+
+  // Foto de lo cargado desde el sistema, para saber si hay cambios sin guardar.
+  useEffect(() => {
+    if (!loading && !inicial.current) inicial.current = JSON.stringify({ form, medicamentos });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
+  // Guardar el borrador en cada cambio (salvo mientras se ofrece recuperar uno).
+  useEffect(() => {
+    if (loading || borrador || !inicial.current) return;
+    const actual = JSON.stringify({ form, medicamentos });
+    try {
+      if (actual === inicial.current) localStorage.removeItem(claveBorrador);
+      else localStorage.setItem(claveBorrador, JSON.stringify({ form, medicamentos, guardadoEn: Date.now() }));
+    } catch {
+      /* almacenamiento local no disponible: se sigue sin borrador */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, medicamentos, loading, borrador]);
+
+  function recuperarBorrador() {
+    if (!borrador) return;
+    setForm({ ...EMPTY, ...borrador.form });
+    setMedicamentos(borrador.medicamentos ?? []);
+    setBorrador(null);
+    setOk(false);
+  }
+
+  function descartarBorrador() {
+    borrarBorrador();
+    setBorrador(null);
+  }
 
   function setCampo<K extends keyof typeof EMPTY>(campo: K, valor: (typeof EMPTY)[K]) {
     setForm((f) => ({ ...f, [campo]: valor }));
@@ -179,25 +241,63 @@ export default function ValoracionForm({
     setGuardando(true);
     setError("");
     setOk(false);
-    const res = await fetch(guardarUrl, {
-      method: guardarMetodo,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, clienteId, medicamentos }),
-    });
-    setGuardando(false);
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setError(d.error || "No se pudo guardar la valoración");
-      return;
+    // Sin internet el pedido nunca llega: antes el botón quedaba en
+    // "Guardando…" para siempre. Ahora se corta a los 20 s y se avisa.
+    const control = new AbortController();
+    const corte = setTimeout(() => control.abort(), 20000);
+    try {
+      const res = await fetch(guardarUrl, {
+        method: guardarMetodo,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, clienteId, medicamentos }),
+        signal: control.signal,
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(
+          res.status === 401
+            ? "Tu sesión se cerró: la valoración NO se guardó. Abrí otra pestaña, volvé a entrar y tocá Guardar de nuevo acá (lo escrito queda en este dispositivo)."
+            : d.error || "No se pudo guardar la valoración."
+        );
+        return;
+      }
+      borrarBorrador();
+      inicial.current = JSON.stringify({ form, medicamentos });
+      setExistia(true);
+      setOk(true);
+    } catch {
+      setError(
+        typeof navigator !== "undefined" && !navigator.onLine
+          ? "Sin conexión a internet: la valoración NO se guardó. Lo escrito queda guardado en este dispositivo; cuando vuelva la conexión, tocá Guardar de nuevo."
+          : "No se pudo conectar con el sistema: la valoración NO se guardó. Lo escrito queda guardado en este dispositivo; revisá la conexión y tocá Guardar de nuevo."
+      );
+    } finally {
+      clearTimeout(corte);
+      setGuardando(false);
     }
-    setExistia(true);
-    setOk(true);
   }
 
   if (loading) return <p className="text-navy/60">Cargando…</p>;
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
+      {borrador && (
+        <div className="card p-4 border-l-4 border-amber-400 bg-amber-50 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-amber-900">
+            Hay cambios <strong>sin guardar</strong> de esta valoración en este dispositivo (del{" "}
+            {new Date(borrador.guardadoEn).toLocaleString("es-UY", { dateStyle: "short", timeStyle: "short" })}).
+            ¿Querés recuperarlos?
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary text-sm" onClick={recuperarBorrador}>
+              Recuperar
+            </button>
+            <button type="button" className="btn-ghost text-sm" onClick={descartarBorrador}>
+              Descartar
+            </button>
+          </div>
+        </div>
+      )}
       <div className="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="label">Fecha de la valoración</label>
@@ -589,7 +689,9 @@ export default function ValoracionForm({
         </div>
       </section>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="text-sm text-red-700 rounded-lg bg-red-50 border border-red-200 px-3 py-2">{error}</p>
+      )}
       {ok && <p className="text-sm text-teal">Valoración guardada.</p>}
       <button className="btn-primary" type="submit" disabled={guardando}>
         {guardando ? "Guardando…" : existia ? "Actualizar valoración" : "Guardar valoración"}
