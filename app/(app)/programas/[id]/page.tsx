@@ -327,6 +327,9 @@ export default function ProgramaDetailPage() {
         <a href="#facturacion" className="btn-ghost text-sm py-1">
           Facturación semanal y cobros ↓
         </a>
+        <Link href={`/programas/${id}/contrato`} className="btn-accent text-sm py-1">
+          Contrato para firmar (PDF)
+        </Link>
       </div>
 
       {/* Ficha */}

@@ -228,9 +228,14 @@ export default function ClienteDetailPage() {
                   {p.sinCuidador > 0 && <span className="text-red-600"> · {p.sinCuidador} sin cuidador</span>}
                 </span>
               </div>
-              <Link href={`/programas/${p.id}`} className="btn-accent text-sm">
-                Ver turnos y asignar cuidador
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/programas/${p.id}/contrato`} className="btn-ghost text-sm">
+                  Contrato (PDF)
+                </Link>
+                <Link href={`/programas/${p.id}`} className="btn-accent text-sm">
+                  Ver turnos y asignar cuidador
+                </Link>
+              </div>
             </div>
           ))}
         </div>
