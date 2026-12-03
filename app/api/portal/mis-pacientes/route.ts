@@ -18,8 +18,22 @@ export async function GET() {
     distinct: ["clienteId"],
   });
 
-  const clientes = asignaciones
-    .map((a) => a.cliente)
+  // También los pacientes de programas por unidad donde tiene turnos
+  // asignados (no tienen AsignacionFija: se cubren turno a turno).
+  const turnosPrograma = await prisma.turnoServicio.findMany({
+    where: {
+      trabajadorId: session.trabajadorId,
+      estado: { in: ["PROGRAMADO", "REALIZADO"] },
+      programa: { estado: "ACTIVO" },
+    },
+    select: { programa: { select: { cliente: { select: { id: true, nombrePaciente: true, estado: true } } } } },
+  });
+
+  const porId = new Map<string, { id: string; nombrePaciente: string; estado: string }>();
+  for (const c of [...asignaciones.map((a) => a.cliente), ...turnosPrograma.map((t) => t.programa.cliente)]) {
+    porId.set(c.id, c);
+  }
+  const clientes = Array.from(porId.values())
     .filter((c) => c.estado === "ACTIVO")
     .sort((a, b) => a.nombrePaciente.localeCompare(b.nombrePaciente));
 

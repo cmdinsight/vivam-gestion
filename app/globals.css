@@ -99,6 +99,9 @@ h1, h2, h3, .font-display {
   html,
   body {
     background: white !important;
+    /* Sin esto, el min-h-screen del body agrega una hoja en blanco al final. */
+    min-height: 0 !important;
+    height: auto !important;
   }
   main {
     max-width: none !important;

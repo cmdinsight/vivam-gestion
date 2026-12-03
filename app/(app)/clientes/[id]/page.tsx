@@ -207,6 +207,9 @@ export default function ClienteDetailPage() {
           <Link href={`/clientes/${id}/historia`} className="btn-ghost text-sm">
             Ver historia clínica
           </Link>
+          <Link href={`/clientes/${id}/informes/nuevo`} className="btn-accent text-sm">
+            + Informe diario
+          </Link>
         </div>
       </div>
 
