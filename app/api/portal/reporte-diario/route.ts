@@ -32,9 +32,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Falta el paciente o la fecha" }, { status: 400 });
   }
 
-  const asignado = await prisma.asignacionFija.findFirst({
-    where: { trabajadorId: session.trabajadorId, clienteId: body.clienteId, activa: true },
-  });
+  const asignado =
+    (await prisma.asignacionFija.findFirst({
+      where: { trabajadorId: session.trabajadorId, clienteId: body.clienteId, activa: true },
+    })) ??
+    // o un turno de programa por unidad con ese paciente
+    (await prisma.turnoServicio.findFirst({
+      where: {
+        trabajadorId: session.trabajadorId,
+        estado: { in: ["PROGRAMADO", "REALIZADO"] },
+        programa: { clienteId: body.clienteId },
+      },
+    }));
   if (!asignado) {
     return NextResponse.json({ error: "Ese paciente no está asignado a tu usuario" }, { status: 403 });
   }

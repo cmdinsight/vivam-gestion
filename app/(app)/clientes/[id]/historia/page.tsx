@@ -427,9 +427,14 @@ export default function HistoriaClinicaPage() {
             →
           </button>
         </div>
-        <button className="btn-primary text-sm" onClick={abrirResumen}>
-          Generar resumen
-        </button>
+        <div className="flex gap-2">
+          <Link href={`/clientes/${id}/informes/nuevo`} className="btn-accent text-sm">
+            + Informe diario
+          </Link>
+          <button className="btn-primary text-sm" onClick={abrirResumen}>
+            Generar resumen
+          </button>
+        </div>
       </div>
 
       {mostrarResumen && (
@@ -504,6 +509,12 @@ export default function HistoriaClinicaPage() {
               <div className="flex-1 text-sm">
                 <span className="badge bg-champagne/20 text-champagne mr-2">Reporte diario</span>
                 <span className="text-navy/50">{e.data.trabajador.nombre}</span>
+                <Link
+                  href={`/clientes/${id}/informes/${e.data.id}`}
+                  className="ml-3 text-teal font-semibold hover:underline print:hidden"
+                >
+                  Informe en PDF
+                </Link>
                 {e.data.estadoGeneral && <p className="mt-1">{e.data.estadoGeneral}</p>}
                 {e.data.observaciones && <p className="text-navy/70 mt-0.5">{e.data.observaciones}</p>}
               </div>
